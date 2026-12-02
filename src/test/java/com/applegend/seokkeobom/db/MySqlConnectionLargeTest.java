@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Docker 가 없는 PC 에서는 건너뛴다 (GitHub Actions 러너에는 Docker 가 있다).
  */
 @LargeTest
-@DisplayName("[Large] 운영 MySQL 연결")
+@DisplayName("[Large] MySQL 연결 (DB_HOST 지원)")
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MySqlConnectionLargeTest {
