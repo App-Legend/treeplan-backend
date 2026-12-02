@@ -29,35 +29,33 @@ Treeplan 백엔드 (Spring Boot 3.5, Java 21). 프론트엔드는 별도 레포�
 
 ## 테스트
 
+테스트는 **무엇을 띄우는지**에 따라 Small · Medium · Large 로 나눈다. 기준표는 [docs/TESTING.md](docs/TESTING.md).
+모든 테스트 클래스는 `@SmallTest` / `@MediumTest` / `@LargeTest` 중 하나를 달아야 하고, `TestSizeRulesTest` 가 이를 검사한다.
+
+| 크기 | 무엇을 띄우나 | 실행 | 개수 |
+| --- | --- | --- | ---: |
+| Small | 스프링·DB 없이 클래스 하나 (가짜 객체만) | `./gradlew testSmall` | 34 |
+| Medium | 스프링 + 테스트 DB, 한 프로세스 (MockMvc, 127.0.0.1 가짜 서버) | `./gradlew testMedium` | 81 |
+| Large | 실제 포트 + Docker DB (운영과 같은 PostgreSQL 16, DB_HOST 용 MySQL 8) | `./gradlew testLarge` | 10 |
+
 ```bash
-./gradlew test          # 전체
-./gradlew testSmall     # 스프링·DB 없이 (설정, 가짜 DataSource)
-./gradlew testMedium    # 스프링 + 테스트 DB, 한 프로세스
-./gradlew testLarge     # 실제 포트 + Docker MySQL 8 (Docker 없으면 건너뜀)
+./gradlew test          # 전체 (Docker 가 없으면 Docker 를 쓰는 Large 는 건너뜀)
 ```
 
-PR 과 push 마다 GitHub Actions 가 PostgreSQL 위에서 테스트를 돌리고, 결과 리포트를 실행 화면의 Artifacts(`test-reports`, `dev-test-reports`)에 남긴다.
-DB 연결 테스트는 TDD 로 만들었다 (RED 커밋 → CI 실패 → GREEN 커밋 → CI 통과, PR #6).
+PR 과 push 마다 GitHub Actions 가 테스트를 돌리고, 결과 리포트(`reports/tests/test/index.html`)를 실행 화면의 Artifacts(`test-reports`, `dev-test-reports`)에 남긴다.
+TDD 는 실패하는 테스트를 먼저 커밋(RED)하고 구현을 커밋(GREEN)한다 — 예: DB 연결(PR #6), 테스트 크기 규칙(`TestSizeRulesTest`).
 
 ### 최근 테스트 결과
 
-**95개 테스트, 실패 0, 건너뜀 0 — 성공률 100%** (전체 1분 4초)
+**125개 테스트, 실패 0, 건너뜀 0 — 성공률 100%**
 
-| 패키지 | 테스트 | 실패 | 성공률 |
-| --- | ---: | ---: | ---: |
-| `seokkeobom` (전체 흐름) | 3 | 0 | 100% |
-| `ai` | 10 | 0 | 100% |
-| `auth` | 13 | 0 | 100% |
-| `category` | 9 | 0 | 100% |
-| `common` (헬스체크) | 5 | 0 | 100% |
-| `db` (DB 연결 Small·Medium·Large) | 13 | 0 | 100% |
-| `draw` | 8 | 0 | 100% |
-| `history` | 6 | 0 | 100% |
-| `idea` | 5 | 0 | 100% |
-| `result` | 11 | 0 | 100% |
-| `session` | 12 | 0 | 100% |
+| 크기 | 테스트 클래스 | 개수 |
+| --- | --- | ---: |
+| Small | `TestSizeRulesTest`, `DatabaseConnectionConfigSmallTest`, `PromptBuilderSmallTest`, `SubcategoriesSmallTest`, `StringListConverterSmallTest`, `GlobalExceptionHandlerSmallTest`, `HealthControllerSmallTest`, `JwtProviderTest` | 34 |
+| Medium | `CoreFlowTest`, `AuthControllerTest`, `CategoryControllerTest`, `SessionControllerTest`, `DrawControllerTest`, `IdeaControllerTest`, `ResultControllerTest`, `HistoryControllerTest`, `HealthControllerTest`, `ErrorResponseMediumTest`, `GeminiAiClientTest`, `DbHostDataSourceMediumTest` | 81 |
+| Large | `PostgresConnectionLargeTest`, `MySqlConnectionLargeTest`, `RootHealthPathTest` | 10 |
 
-![Gradle 테스트 리포트: 95 tests, 0 failures, 100% successful](docs/images/test-summary.png)
+![Gradle 테스트 리포트 (크기 구분 전, 95개 기준)](docs/images/test-summary.png)
 
 ## 배포
 
