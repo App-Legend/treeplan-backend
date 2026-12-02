@@ -1,5 +1,7 @@
 package com.applegend.seokkeobom.ai;
 
+import com.applegend.seokkeobom.testsize.MediumTest;
+
 import com.applegend.seokkeobom.category.TemplateItem;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -25,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 실제 Gemini 대신 로컬 HTTP 서버를 띄워 재시도·대체 모델·응답 파싱을 검증한다.
  * 모델마다 돌려줄 응답(상태 코드, 본문)을 차례로 쌓아 두고, 호출된 모델 순서를 기록한다.
  */
+@MediumTest
 class GeminiAiClientTest {
     private static final GenerationContext IDEA = new GenerationContext("food", "음식", List.of("김치", "우주", "택배"),
             "제목", "요약", List.of(new TemplateItem("concept", "콘셉트", "설명"),
