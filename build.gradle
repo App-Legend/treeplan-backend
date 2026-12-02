@@ -55,8 +55,19 @@ tasks.named('test') {
 }
 
 // 테스트 크기별 실행: ./gradlew testSmall / testMedium / testLarge (기본 test 는 전부 실행한다)
-// small = 스프링·DB 없음, medium = 스프링 + 테스트 DB(한 프로세스), large = 실제 포트 + Docker MySQL
-['small', 'medium', 'large'].each { size ->
+// small = 스프링·DB 없음, medium = 스프링 + 테스트 DB(한 프로세스), large = 실제 포트 또는 Docker(PostgreSQL·MySQL)
+// 리포트: build/reports/tests/testSmall|testMedium|testLarge/index.html, 셋을 합친 것은 build/reports/tests/all/index.html
+def testSizes = ['small', 'medium', 'large']
+
+// 크기별 결과를 한 장으로 합친 리포트. 테스트가 실패해도 만들어지도록 각 크기 작업의 finalizedBy 로 건다.
+def testSizeReport = tasks.register('testSizeReport', TestReport) {
+    description = 'testSmall·testMedium·testLarge 결과를 합친 리포트를 만든다'
+    group = 'verification'
+    destinationDirectory = layout.buildDirectory.dir('reports/tests/all')
+    testResults.from(testSizes.collect { layout.buildDirectory.dir("test-results/test${it.capitalize()}/binary") })
+}
+
+testSizes.each { size ->
     tasks.register("test${size.capitalize()}", Test) {
         description = "@Tag(\"${size}\") 테스트만 실행한다"
         group = 'verification'
@@ -65,7 +76,12 @@ tasks.named('test') {
         useJUnitPlatform {
             includeTags size
         }
+        finalizedBy testSizeReport
     }
+}
+
+testSizeReport.configure {
+    mustRunAfter testSizes.collect { "test${it.capitalize()}" }
 }
 
 // CI(deploy.yml)의 ./gradlew jib가 쓰는 설정. 이미지 주소·ECR 인증은 환경변수로 받는다.

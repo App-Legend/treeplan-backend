@@ -40,9 +40,14 @@ Treeplan 백엔드 (Spring Boot 3.5, Java 21). 프론트엔드는 별도 레포�
 
 ```bash
 ./gradlew test          # 전체 (Docker 가 없으면 Docker 를 쓰는 Large 는 건너뜀)
+./gradlew testSmall testMedium testLarge --continue   # 크기별로 돌리고 크기별 리포트를 만든다 (CI 와 같음)
 ```
 
-PR 과 push 마다 GitHub Actions 가 테스트를 돌리고, 결과 리포트(`reports/tests/test/index.html`)를 실행 화면의 Artifacts(`test-reports`, `dev-test-reports`)에 남긴다.
+PR 과 push 마다 GitHub Actions 가 크기별로 테스트를 돌리고:
+- 실행 화면 **Summary** 에 크기별 표(테스트 수, 실패, 건너뜀, 성공률)를 찍는다.
+- **Artifacts**(`test-reports`, `dev-test-reports`)에 HTML 리포트를 남긴다:
+  - `reports/tests/testSmall/index.html`, `testMedium/index.html`, `testLarge/index.html`: 크기별
+  - `reports/tests/all/index.html`: 세 크기를 합친 전체
 TDD 는 실패하는 테스트를 먼저 커밋(RED)하고 구현을 커밋(GREEN)한다 — 예: DB 연결(PR #6), 테스트 크기 규칙(`TestSizeRulesTest`).
 
 ### 최근 테스트 결과

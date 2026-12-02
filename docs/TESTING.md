@@ -14,6 +14,9 @@
 
 `./gradlew test` 는 셋 모두 실행한다. Large 중 Docker 를 쓰는 테스트는 Docker 가 없는 PC 에서 건너뛴다 (CI 러너에는 Docker 가 있다).
 
+크기별 리포트는 `build/reports/tests/testSmall|testMedium|testLarge/index.html`, 셋을 합친 리포트는 `build/reports/tests/all/index.html` 이다.
+CI 는 `test` 대신 크기별 작업 셋을 돌린다. 그래서 크기 표시가 없는 테스트는 CI 에서 실행되지 않는데, 그런 테스트가 생기면 `TestSizeRulesTest`(Small)가 실패해서 바로 드러난다.
+
 ## 어디에 넣을지 고르는 법
 
 1. 스프링 없이 `new` 로 만들어 확인할 수 있으면 **Small**.
