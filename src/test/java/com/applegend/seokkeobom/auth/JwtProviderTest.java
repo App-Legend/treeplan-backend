@@ -1,10 +1,13 @@
 package com.applegend.seokkeobom.auth;
 
+import com.applegend.seokkeobom.testsize.SmallTest;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@SmallTest
 class JwtProviderTest {
     private static final String SECRET = "test-secret-test-secret-test-secret-1234";
 

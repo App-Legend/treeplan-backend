@@ -2,7 +2,7 @@ package com.applegend.seokkeobom.db;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
+import com.applegend.seokkeobom.testsize.LargeTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,8 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 배포 서버와 같은 방식(DB_HOST·DB_USERNAME·DB_PASSWORD)으로 연결·저장까지 확인한다.
  * Docker 가 없는 PC 에서는 건너뛴다 (GitHub Actions 러너에는 Docker 가 있다).
  */
-@Tag("large")
-@DisplayName("[Large] 운영 MySQL 연결")
+@LargeTest
+@DisplayName("[Large] MySQL 연결 (DB_HOST 지원)")
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MySqlConnectionLargeTest {
