@@ -1,5 +1,7 @@
 package com.applegend.seokkeobom.common;
 
+import com.applegend.seokkeobom.testsize.LargeTest;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** 실제 Tomcat에서: probe가 부르는 /common/health 와 기존 /api 주소가 함께 동작하는지 */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@LargeTest
 class RootHealthPathTest {
     @Autowired TestRestTemplate http;
     @LocalServerPort int port;

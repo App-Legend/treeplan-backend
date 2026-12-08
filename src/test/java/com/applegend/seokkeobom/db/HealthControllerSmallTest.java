@@ -2,7 +2,7 @@ package com.applegend.seokkeobom.db;
 
 import com.applegend.seokkeobom.common.health.HealthController;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
+import com.applegend.seokkeobom.testsize.SmallTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
@@ -17,7 +17,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
 /** Small: 스프링·DB 없이 가짜 DataSource 로 헬스체크가 DB 연결 상태를 어떻게 답하는지 확인한다. */
-@Tag("small")
+@SmallTest
 @DisplayName("[Small] 헬스체크의 DB 연결 판단")
 class HealthControllerSmallTest {
 

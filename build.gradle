@@ -55,8 +55,19 @@ tasks.named('test') {
 }
 
 // 테스트 크기별 실행: ./gradlew testSmall / testMedium / testLarge (기본 test 는 전부 실행한다)
-// small = 스프링·DB 없음, medium = 스프링 + 테스트 DB(한 프로세스), large = 실제 포트 + Docker MySQL
-['small', 'medium', 'large'].each { size ->
+// small = 스프링·DB 없음, medium = 스프링 + 테스트 DB(한 프로세스), large = 실제 포트 또는 Docker(PostgreSQL·MySQL)
+// 리포트: build/reports/tests/testSmall|testMedium|testLarge/index.html, 셋을 합친 것은 build/reports/tests/all/index.html
+def testSizes = ['small', 'medium', 'large']
+
+// 크기별 결과를 한 장으로 합친 리포트. 테스트가 실패해도 만들어지도록 각 크기 작업의 finalizedBy 로 건다.
+def testSizeReport = tasks.register('testSizeReport', TestReport) {
+    description = 'testSmall·testMedium·testLarge 결과를 합친 리포트를 만든다'
+    group = 'verification'
+    destinationDirectory = layout.buildDirectory.dir('reports/tests/all')
+    testResults.from(testSizes.collect { layout.buildDirectory.dir("test-results/test${it.capitalize()}/binary") })
+}
+
+testSizes.each { size ->
     tasks.register("test${size.capitalize()}", Test) {
         description = "@Tag(\"${size}\") 테스트만 실행한다"
         group = 'verification'
@@ -65,6 +76,62 @@ tasks.named('test') {
         useJUnitPlatform {
             includeTags size
         }
+        finalizedBy testSizeReport
+    }
+}
+
+testSizeReport.configure {
+    mustRunAfter testSizes.collect { "test${it.capitalize()}" }
+    // build/reports/tests/index.html: 크기별 결과 표 + 각 크기 리포트로 가는 링크 (리포트를 열면 여기서 시작)
+    doLast {
+        def buildDir = layout.buildDirectory.get().asFile
+        def rows = testSizes.collect { size ->
+            def task = "test${size.capitalize()}"
+            int tests = 0, failed = 0, skipped = 0
+            fileTree("${buildDir}/test-results/${task}").matching { include '*.xml' }.each { xml ->
+                def suite = new groovy.xml.XmlSlurper().parse(xml)
+                tests += (suite.@tests.text() ?: '0') as int
+                failed += ((suite.@failures.text() ?: '0') as int) + ((suite.@errors.text() ?: '0') as int)
+                skipped += (suite.@skipped.text() ?: '0') as int
+            }
+            [label: size.capitalize(), link: "${task}/index.html", tests: tests, failed: failed, skipped: skipped]
+        }
+        def total = [label: '합계', link: 'all/index.html', tests: rows.sum { it.tests }, failed: rows.sum { it.failed },
+                     skipped: rows.sum { it.skipped }]
+        def describe = [Small: '스프링·DB 없이 클래스 하나', Medium: '스프링 + 테스트 DB, 한 프로세스', Large: '실제 포트 또는 Docker DB',
+                        '합계': '세 크기를 합친 전체 리포트']
+        def row = { r ->
+            int ran = r.tests - r.skipped
+            def rate = ran ? String.format('%.1f', (ran - r.failed) * 100.0 / ran) : '-'
+            def state = r.failed ? 'fail' : (r.tests ? 'pass' : 'empty')
+            def width = ran ? (ran - r.failed) * 100.0 / ran : 0
+            """<tr class="${state}${r.label == '합계' ? ' total' : ''}">
+<td><a href="${r.link}">${r.label}</a><div class="desc">${describe[r.label]}</div></td>
+<td>${r.tests}</td><td>${r.failed}</td><td>${r.skipped}</td>
+<td><div class="bar"><span style="width:${width}%"></span></div>${rate}${rate == '-' ? '' : '%'}</td></tr>"""
+        }
+        def out = file("${buildDir}/reports/tests/index.html")
+        out.parentFile.mkdirs()
+        out.setText("""<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>테스트 크기별 결과</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:32px auto;max-width:760px;padding:0 16px;color:#222}
+h1{font-size:22px}p{color:#555}table{border-collapse:collapse;width:100%}
+th,td{padding:10px;border-bottom:1px solid #ddd;text-align:right}th:first-child,td:first-child{text-align:left}
+td a{font-weight:600;font-size:16px}.desc{font-size:12px;color:#777}
+tr.total td{border-top:2px solid #333;font-weight:600}
+tr.pass td:first-child{border-left:4px solid #2e7d32}tr.fail td:first-child{border-left:4px solid #c62828}
+tr.empty td:first-child{border-left:4px solid #aaa}tr.fail td:nth-child(3){color:#c62828;font-weight:700}
+.bar{display:inline-block;width:80px;height:8px;background:#eee;margin-right:8px;vertical-align:middle}
+.bar span{display:block;height:100%;background:#2e7d32}tr.fail .bar span{background:#c62828}
+</style></head><body>
+<h1>테스트 크기별 결과</h1>
+<p>크기 이름을 누르면 그 크기의 자세한 리포트(클래스·테스트별 결과, 실패 내용)로 넘어갑니다. 기준은 docs/TESTING.md 참고.</p>
+<table><tr><th>크기</th><th>테스트</th><th>실패</th><th>건너뜀</th><th>성공률</th></tr>
+${(rows + [total]).collect(row).join('\n')}
+</table></body></html>
+""", 'UTF-8')
     }
 }
 

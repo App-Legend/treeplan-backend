@@ -1,7 +1,7 @@
 package com.applegend.seokkeobom.db;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
+import com.applegend.seokkeobom.testsize.SmallTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.MapPropertySource;
@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
  * 어느 DB 주소에 붙는지 확인한다.
  * 배포 서버(교수님 예시 매니페스트)는 DB_HOST=jdbc:mysql://..., DB_USERNAME, DB_PASSWORD 를 넣는다.
  */
-@Tag("small")
+@SmallTest
 @DisplayName("[Small] DB 연결 설정")
 class DatabaseConnectionConfigSmallTest {
     private static final String MYSQL_URL = "jdbc:mysql://mysql.team2.svc.cluster.local:3306/idea_support";

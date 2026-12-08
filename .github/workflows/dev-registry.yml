@@ -44,7 +44,12 @@ jobs:
           java-version: '17'
           distribution: temurin
       - run: chmod +x ./gradlew
-      - run: ./gradlew ktlintCheck test --console=plain
+      # 크기별로 따로 돌려 리포트도 크기별로 남긴다. --continue: 한 크기가 실패해도 나머지 크기는 끝까지 돈다
+      - run: ./gradlew ktlintCheck testSmall testMedium testLarge --continue --console=plain
+      # 크기별 결과 표를 실행 화면 요약(Summary)에 남긴다
+      - name: Test size summary
+        if: always()
+        run: python3 .github/scripts/test-size-summary.py >> "$GITHUB_STEP_SUMMARY"
       # 성공·실패와 상관없이 테스트·ktlint 결과를 Actions 실행 화면의 Artifacts 에 남긴다
       - name: Upload test reports
         if: always()
@@ -52,8 +57,8 @@ jobs:
         with:
           name: dev-test-reports
           path: |
-            build/reports/tests/test/
-            build/test-results/test/
+            build/reports/tests/
+            build/test-results/
             build/reports/ktlint/
           if-no-files-found: ignore
           retention-days: 14
