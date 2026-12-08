@@ -27,7 +27,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: spring
-          image: 950177940921.dkr.ecr.ap-southeast-2.amazonaws.com/idea-support-server2:latest
+          image: docker.minq.live/team2/idea-support-server:main
           # Image Updater 가 없어서, Deployment 를 재시작하면 ECR latest 를 새로 받도록 Always
           imagePullPolicy: Always
           ports:
