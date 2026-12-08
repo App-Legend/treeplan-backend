@@ -9,9 +9,7 @@ on:
       - main
 
 env:
-  AWS_REGION: ap-southeast-2
-  ECR_REGISTRY: 950177940921.dkr.ecr.ap-southeast-2.amazonaws.com
-  ECR_REPOSITORY: idea-support-server2
+  IMAGE_NAME: docker.minq.live/team2/idea-support-server
 
 jobs:
   test:
@@ -86,17 +84,12 @@ jobs:
       - name: Grant execute permission for Gradlew
         run: chmod +x ./gradlew
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
       - name: Build and Push Image with Jib
         env:
-          REGISTRY_USER: AWS
-          CONTAINER_IMAGE: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:latest
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+          CONTAINER_IMAGE: ${{ env.IMAGE_NAME }}:main-${{ github.sha }}
         run: |
-          export REGISTRY_PASSWORD=$(aws ecr get-login-password --region $AWS_REGION)
-          ./gradlew jib -PprojectDataImageTargetEnv=prod
+          test -n "$REGISTRY_USER"
+          test -n "$REGISTRY_PASSWORD"
+          ./gradlew jib -PprojectDataImageTargetEnv=prod -Djib.to.tags=main --console=plain
