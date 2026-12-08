@@ -28,6 +28,8 @@ spring:
 app:
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,https://treeplan-frontend.vercel.app}
+    # 서버의 CORS_ORIGINS 와 상관없이 항상 허용할 주소 (Vercel 프론트)
+    extra-origins: ${CORS_EXTRA_ORIGINS:https://treeplan-frontend.vercel.app}
   jwt:
     # 32바이트 이상. 반드시 환경변수로 바꿀 것.
     secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
