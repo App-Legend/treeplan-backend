@@ -146,6 +146,20 @@ class GeminiKeyHeaderMediumTest extends ApiTestSupport {
         assertThat(seenKeys).containsOnly(GOOD_KEY);
     }
 
+    // ---------- 결과물 생성 ----------
+
+    @Test
+    void resultWithRejectedKeyGivesInvalidAiKeyAndCanBeRetriedWithoutKey() throws Exception {
+        Drawn d = drawn();
+        long ideaId = idea(d.token(), d.drawId()).get("ideaId").asLong();
+        var res = perform(post("/ideas/" + ideaId + "/result").header(KEY_HEADER, BAD_KEY), d.token(), null, 400);
+        assertThat(code(res)).isEqualTo("INVALID_AI_KEY");
+        // 실패한 결과물이 '만드는 중'으로 남아 막히지 않고, 키 없이(예시 모드) 바로 다시 만들 수 있다
+        JsonNode retry = result(d.token(), ideaId);
+        assertThat(retry.get("status").asText()).isEqualTo("SUCCESS");
+        assertThat(retry.get("aiMode").asText()).isEqualTo("mock");
+    }
+
     @Test
     void ideaWithRejectedKeyGivesInvalidAiKeyAndCanBeRetriedWithoutKey() throws Exception {
         Drawn d = drawn();

@@ -101,6 +101,21 @@ class RoutingAiClientSmallTest {
     }
 
     @Test
+    void aProblemWithTheServerKeyIsNotBlamedOnTheUser() {
+        AiClient brokenServerKey = new AiClient() {
+            public IdeaDraft generateIdea(GenerationContext ctx) { throw new AiKeyException("서버 키 거절"); }
+            public Map<String, String> generateResult(GenerationContext ctx) { throw new AiKeyException("서버 키 거절"); }
+            public List<String> generateWords(WordContext ctx) { throw new AiKeyException("서버 키 거절"); }
+            public String mode() { return "server"; }
+        };
+        header.set(null);
+        RoutingAiClient ai = new RoutingAiClient(brokenServerKey, key -> new Named("user"), header::get);
+        assertThatThrownBy(() -> ai.generateIdea(IDEA))
+                .isInstanceOf(AiException.class)
+                .isNotInstanceOf(AiKeyException.class);
+    }
+
+    @Test
     void rejectsTooLongKeys() {
         header.set("A".repeat(300));
         assertThatThrownBy(() -> routing().generateWords(WORDS)).isInstanceOf(AiKeyException.class);
