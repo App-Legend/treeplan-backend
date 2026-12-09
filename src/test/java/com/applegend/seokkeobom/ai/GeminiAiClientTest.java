@@ -153,6 +153,26 @@ class GeminiAiClientTest {
     }
 
     @Test
+    void resultCarriesWordReasonsAndImprovementQuestions() throws Exception {
+        respond("main", 200, gemini("{\"concept\":\"콘셉트\",\"steps\":\"단계\",\"reason\":\"이유\","
+                + "\"wordReasons\":[\"김치는 중심 소재\",\"우주는 방식\",\"택배는 장면\"],"
+                + "\"improvementQuestions\":[\"누가 먹을까요?\",\" \",\"어떻게 팔까요?\"]}"));
+        Map<String, String> body = client().generateResult(IDEA);
+        assertThat(body).containsEntry(AiClient.WORD_REASON_PREFIX + 0, "김치는 중심 소재")
+                .containsEntry(AiClient.WORD_REASON_PREFIX + 1, "우주는 방식")
+                .containsEntry(AiClient.WORD_REASON_PREFIX + 2, "택배는 장면")
+                .containsEntry(AiClient.QUESTIONS_KEY, "누가 먹을까요?\n어떻게 팔까요?");
+    }
+
+    @Test
+    void resultWithoutExtrasIsStillAccepted() throws Exception {
+        respond("main", 200, gemini("{\"concept\":\"콘셉트\",\"steps\":\"단계\",\"reason\":\"이유\"}"));
+        Map<String, String> body = client().generateResult(IDEA);
+        assertThat(body).containsKeys("concept", "steps", "reason")
+                .doesNotContainKeys(AiClient.WORD_REASON_PREFIX + 0, AiClient.QUESTIONS_KEY);
+    }
+
+    @Test
     void resultMostlyEmptyIsRejected() throws Exception {
         respond("main", 200, gemini("{\"concept\":\"콘셉트\"}"));
         assertThatThrownBy(() -> client().generateResult(IDEA))

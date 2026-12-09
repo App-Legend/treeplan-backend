@@ -49,7 +49,11 @@ public final class PromptBuilder {
                 각 값은 문자열이며 줄바꿈(\\n)과 '- ' 목록을 써도 된다.
                 %s
                 %s
-                JSON 형식으로만 답하라: {%s}
+                또한 아래 두 항목을 함께 채워라.
+                - "wordReasons": 사용한 단어 3개의 연결 이유. 위 '사용한 단어' 순서 그대로 문자열 3개. 각 문자열은 그 단어가 이 아이디어에서 어떤 역할을 맡았고
+                  다른 단어와 어떻게 이어지는지 한 문장으로 쓴다. 단어를 그대로 반복만 하지 않는다.
+                - "improvementQuestions": 사용자가 이 아이디어를 더 발전시키도록 돕는 개선 질문 2~3개(문자열 배열). 예/아니오로 끝나지 않고 구체적인 고민을 이끄는 질문으로 쓴다.
+                JSON 형식으로만 답하라: {%s, "wordReasons": ["...", "...", "..."], "improvementQuestions": ["...", "..."]}
                 """.formatted(ctx.categoryName(), String.join(", ", ctx.words()), ctx.ideaTitle(), ctx.ideaSummary(),
                 ctx.templateInstruction(), items, feedback, keys);
     }

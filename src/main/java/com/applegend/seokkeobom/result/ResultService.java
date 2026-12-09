@@ -206,7 +206,7 @@ public class ResultService {
         String error = null;
         try {
             Map<String, String> body = ai.generateResult(ctx);
-            result.succeed(writeBody(orderBy(items, body)));
+            result.succeed(writeBody(orderBy(items, body)), writeExtras(body, words));
         } catch (AiException e) {
             error = e.getMessage();
         } catch (RuntimeException e) {
@@ -227,7 +227,52 @@ public class ResultService {
         return new ResultResponse(r.getId(), r.getIdeaId(), r.getSessionId(), r.getTitle(), idea.getSummary(),
                 r.getCategoryId(), r.getCategoryName(), r.getWords(), itemsOf(r), r.getStatus(), r.getFailureReason(),
                 r.isEdited(), r.getCreatedAt(), r.getUpdatedAt(), authorName, sessions.isOwner(r.getSessionId(), userId),
-                notice, ai.mode(), saved, saved ? null : Accounts.LOGIN_PROMPT);
+                notice, ai.mode(), saved, saved ? null : Accounts.LOGIN_PROMPT,
+                wordReasonsOf(r), improvementQuestionsOf(r));
+    }
+
+    /** 단어별 연결 이유. 이유가 있는 단어만, 입력 단어 순서대로 */
+    public List<ResultDtos.WordReason> wordReasonsOf(Result r) {
+        List<String> reasons = readExtras(r).wordReasons();
+        List<ResultDtos.WordReason> out = new ArrayList<>();
+        for (int i = 0; i < reasons.size() && i < r.getWords().size(); i++) {
+            if (!reasons.get(i).isBlank()) out.add(new ResultDtos.WordReason(r.getWords().get(i), reasons.get(i)));
+        }
+        return out;
+    }
+
+    public List<String> improvementQuestionsOf(Result r) {
+        return readExtras(r).improvementQuestions();
+    }
+
+    private record Extras(List<String> wordReasons, List<String> improvementQuestions) {}
+
+    private Extras readExtras(Result r) {
+        if (r.getExtrasJson() == null || r.getExtrasJson().isBlank()) return new Extras(List.of(), List.of());
+        try {
+            Extras e = objectMapper.readValue(r.getExtrasJson(), Extras.class);
+            return new Extras(e.wordReasons() == null ? List.of() : e.wordReasons(),
+                    e.improvementQuestions() == null ? List.of() : e.improvementQuestions());
+        } catch (Exception e) {
+            return new Extras(List.of(), List.of()); // 덧붙임이라 못 읽어도 결과물 조회는 막지 않는다
+        }
+    }
+
+    /** AI 응답의 덧붙임(단어별 이유·개선 질문)을 저장용 JSON 으로. 아무것도 없으면 null */
+    private String writeExtras(Map<String, String> body, List<String> words) {
+        List<String> reasons = new ArrayList<>();
+        for (int i = 0; i < words.size(); i++) {
+            reasons.add(body.getOrDefault(AiClient.WORD_REASON_PREFIX + i, "").strip());
+        }
+        boolean anyReason = reasons.stream().anyMatch(s -> !s.isEmpty());
+        List<String> questions = Arrays.stream(body.getOrDefault(AiClient.QUESTIONS_KEY, "").split("\n"))
+                .map(String::strip).filter(s -> !s.isEmpty()).toList();
+        if (!anyReason && questions.isEmpty()) return null;
+        try {
+            return objectMapper.writeValueAsString(new Extras(anyReason ? reasons : List.of(), questions));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Map<String, String> orderBy(List<TemplateItem> items, Map<String, String> body) {

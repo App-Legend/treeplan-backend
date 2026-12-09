@@ -37,7 +37,10 @@ class PromptBuilderSmallTest {
                 .contains("현실적인 원가를 고려한다")
                 .contains("- \"menu\" (메뉴 이름): 판매할 메뉴")
                 .contains("- \"recipe\" (레시피): 만드는 순서")
-                .contains("{\"menu\": \"...\", \"recipe\": \"...\"}");
+                // 양식 항목 뒤에 단어별 연결 이유와 개선 질문이 함께 오도록 요청한다
+                .contains("\"wordReasons\"").contains("\"improvementQuestions\"")
+                .contains("{\"menu\": \"...\", \"recipe\": \"...\", \"wordReasons\": [\"...\", \"...\", \"...\"], "
+                        + "\"improvementQuestions\": [\"...\", \"...\"]}");
     }
 
     @Test

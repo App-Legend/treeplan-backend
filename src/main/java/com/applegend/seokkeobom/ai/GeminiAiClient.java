@@ -97,6 +97,18 @@ public class GeminiAiClient implements AiClient {
             // 대부분 비어 있으면 실패로 본다. 한 항목 정도 빠진 경우는 '보완 요청'으로 채우게 둔다.
             throw new AiException("AI 응답이 양식을 충분히 채우지 못했습니다. 다시 시도해 주세요.");
         }
+        // 단어별 연결 이유와 개선 질문은 덧붙임이라 비어 있어도 실패로 보지 않는다
+        JsonNode reasons = json.path("wordReasons");
+        for (int i = 0; i < 3 && i < reasons.size(); i++) {
+            String reason = reasons.get(i).asText("").strip();
+            if (!reason.isEmpty()) body.put(WORD_REASON_PREFIX + i, trim(reason, 300));
+        }
+        List<String> questions = new ArrayList<>();
+        json.path("improvementQuestions").forEach(q -> {
+            String question = q.asText("").strip();
+            if (!question.isEmpty() && questions.size() < 3) questions.add(trim(question, 200));
+        });
+        if (!questions.isEmpty()) body.put(QUESTIONS_KEY, String.join("\n", questions));
         return body;
     }
 
