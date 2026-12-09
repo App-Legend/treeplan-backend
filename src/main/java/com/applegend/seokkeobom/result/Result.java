@@ -57,6 +57,10 @@ public class Result {
     @Column(columnDefinition = "TEXT")
     private String extrasJson;
 
+    /** 항목별 수정 횟수: {"concept":2}. 동시에 고칠 때 오래된 내용 위에 덮어쓰지 않도록 비교하는 값이며, 없는 항목은 0 */
+    @Column(columnDefinition = "TEXT")
+    private String itemVersionsJson;
+
     @Column(nullable = false)
     private boolean edited;
 
@@ -97,6 +101,7 @@ public class Result {
     public void succeed(String bodyJson, String extrasJson) {
         this.bodyJson = bodyJson;
         this.extrasJson = extrasJson;
+        this.itemVersionsJson = null; // 새로 만든 본문이므로 항목별 수정 횟수를 0으로 되돌린다
         this.status = GenerationStatus.SUCCESS;
         this.failureReason = null;
         this.edited = false;
@@ -116,8 +121,9 @@ public class Result {
         this.updatedAt = Instant.now();
     }
 
-    public void edit(String bodyJson) {
+    public void edit(String bodyJson, String itemVersionsJson) {
         this.bodyJson = bodyJson;
+        this.itemVersionsJson = itemVersionsJson;
         this.edited = true;
         this.updatedAt = Instant.now();
     }
@@ -128,6 +134,7 @@ public class Result {
         this.status = GenerationStatus.GENERATING;
         this.bodyJson = null;
         this.extrasJson = null;
+        this.itemVersionsJson = null;
         this.edited = false;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
@@ -149,6 +156,7 @@ public class Result {
     public List<String> getWords() { return words; }
     public String getBodyJson() { return bodyJson; }
     public String getExtrasJson() { return extrasJson; }
+    public String getItemVersionsJson() { return itemVersionsJson; }
     public boolean isEdited() { return edited; }
     public GenerationStatus getStatus() { return status; }
     public String getFailureReason() { return failureReason; }
