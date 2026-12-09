@@ -3,6 +3,7 @@ package com.applegend.seokkeobom.result;
 import com.applegend.seokkeobom.auth.Accounts;
 import com.applegend.seokkeobom.ai.AiClient;
 import com.applegend.seokkeobom.ai.AiException;
+import com.applegend.seokkeobom.ai.AiKeyException;
 import com.applegend.seokkeobom.ai.GenerationContext;
 import com.applegend.seokkeobom.auth.User;
 import com.applegend.seokkeobom.auth.UserRepository;
@@ -204,9 +205,14 @@ public class ResultService {
         GenerationContext ctx = new GenerationContext(category.getSlug(), category.getName(), words,
                 idea.getTitle(), idea.getSummary(), items, template.getAiInstruction(), feedback);
         String error = null;
+        ApiException keyProblem = null;
         try {
             Map<String, String> body = ai.generateResult(ctx);
             result.succeed(writeBody(orderBy(items, body)));
+        } catch (AiKeyException e) {
+            // 실패 처리는 아래에서 똑같이 하고, 화면이 키 입력창을 다시 열 수 있게 마지막에 오류로 알린다.
+            error = e.getMessage();
+            keyProblem = ApiException.badRequest("INVALID_AI_KEY", e.getMessage());
         } catch (AiException e) {
             error = e.getMessage();
         } catch (RuntimeException e) {
@@ -217,7 +223,9 @@ public class ResultService {
             if (isRegeneration) result.restoreAfterFailedRegeneration(error);
             else result.fail(error);
         }
-        return new Outcome(results.save(result), error);
+        Result saved = results.save(result);
+        if (keyProblem != null) throw keyProblem;
+        return new Outcome(saved, error);
     }
 
     private ResultResponse toResponse(Result r, Idea idea, Long userId, String notice) {
