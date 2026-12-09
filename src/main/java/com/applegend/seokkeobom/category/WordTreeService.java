@@ -56,8 +56,8 @@ public class WordTreeService {
      * 비어 있으면 이 분야의 단어를 모두 지운다.
      */
     public ResetResponse reset(Long sessionId, Long categoryId, Long userId, List<String> keepWords) {
-        sessions.requireActiveMemberAndTouch(sessionId, userId);
-        catalog.requireCategory(categoryId);
+        Long sessionOwnerId = sessions.requireActiveMemberAndTouch(sessionId, userId).getOwnerId();
+        catalog.requireUsableCategory(categoryId, userId, sessionOwnerId);
         // 단어를 만드는 중에 지우면 그 요청이 끝난 뒤 단어가 다시 생기므로 막는다
         if (inFlight.stream().anyMatch(k -> k.startsWith(sessionId + ":"))) {
             throw ApiException.conflict("ALREADY_EXPANDING", "단어를 만들고 있어요. 끝난 뒤 다시 초기화해 주세요.");
@@ -82,7 +82,8 @@ public class WordTreeService {
     }
 
     public CatalogService.WordTreeDto tree(Long categoryId, Long sessionId, Long userId) {
-        if (sessionId != null) sessions.requireMember(sessionId, userId);
+        Long sessionOwnerId = sessionId == null ? null : sessions.requireMember(sessionId, userId).getOwnerId();
+        catalog.requireUsableCategory(categoryId, userId, sessionOwnerId);
         return catalog.wordTree(categoryId, sessionId);
     }
 
@@ -95,8 +96,8 @@ public class WordTreeService {
         if (node.getSessionId() != null && !node.getSessionId().equals(sessionId)) {
             throw ApiException.notFound("WORD_NOT_FOUND", "이 세션의 단어가 아닙니다. 트리를 새로고침해 주세요.");
         }
-        sessions.requireActiveMemberAndTouch(sessionId, userId);
-        Category category = catalog.requireCategory(node.getCategoryId());
+        Long sessionOwnerId = sessions.requireActiveMemberAndTouch(sessionId, userId).getOwnerId();
+        Category category = catalog.requireUsableCategory(node.getCategoryId(), userId, sessionOwnerId);
         WordNode root = node.isRoot() ? node : catalog.requireNode(node.getRootId());
 
         String lockKey = sessionId + ":" + root.getId();

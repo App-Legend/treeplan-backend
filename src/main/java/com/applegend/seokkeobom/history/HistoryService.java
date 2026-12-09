@@ -65,8 +65,8 @@ public class HistoryService {
         List<Result> rs = results.findForHistory(sessionIds, before, cat, q, page);
         List<Idea> is = ideas.findBookmarkedForHistory(sessionIds, before, cat, q, page);
 
-        Map<Long, String> categoryNames = catalog.listCategories().stream()
-                .collect(Collectors.toMap(CatalogService.CategoryDto::id, CatalogService.CategoryDto::name));
+        // 사용자가 만들었거나 지운 카테고리도 이름이 나오도록 목록이 아니라 ID 로 직접 찾는다
+        Map<Long, String> categoryNames = catalog.categoryNames(is.stream().map(Idea::getCategoryId).toList());
         Set<Long> touchedSessions = new HashSet<>();
         rs.forEach(r -> touchedSessions.add(r.getSessionId()));
         is.forEach(i -> touchedSessions.add(i.getSessionId()));
