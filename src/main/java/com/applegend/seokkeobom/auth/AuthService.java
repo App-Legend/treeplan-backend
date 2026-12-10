@@ -116,7 +116,9 @@ public class AuthService {
         boolean exists = users.existsByEmail(normalize(email));
         // TODO: 메일 발송 서비스가 아키텍처에 없어 실제 발송은 하지 않는다. (README '확인해야 할 부분' 참고)
         log.info("Password reset requested (account exists: {})", exists);
-        return new MessageResponse("입력한 이메일로 안내를 보냈습니다. 메일이 오지 않으면 주소를 다시 확인해 주세요.");
+        // 실제로 메일을 보내지 않으므로 보냈다고 말하지 않는다. 계정이 있든 없든 같은 문구다.
+        return new MessageResponse("요청을 접수했습니다. 아직 메일 발송 기능이 준비되지 않아 안내 메일은 보내지 않아요. "
+                + "비밀번호를 잊었다면 서비스 관리자에게 문의해 주세요.");
     }
 
     private TokenResponse issueTokens(User user) {

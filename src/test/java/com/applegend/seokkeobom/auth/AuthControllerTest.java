@@ -114,6 +114,8 @@ class AuthControllerTest extends ApiTestSupport {
         JsonNode known = json(perform(post("/auth/password-reset"), null, "{\"email\":\"" + email + "\"}", 202));
         JsonNode unknown = json(perform(post("/auth/password-reset"), null, "{\"email\":\"" + uniqueEmail() + "\"}", 202));
         assertThat(known).isEqualTo(unknown);
+        // 메일을 실제로 보내지 않으므로 보냈다고 안내하면 안 된다
+        assertThat(known.get("message").asText()).doesNotContain("보냈습니다");
         assertThat(code(perform(post("/auth/password-reset"), null, "{\"email\":\"bad\"}", 400))).isEqualTo("VALIDATION");
     }
 }
