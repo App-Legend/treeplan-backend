@@ -54,6 +54,12 @@ public class MockAiClient implements AiClient {
         for (TemplateItem item : ctx.items()) {
             body.put(item.key(), sample(ctx.categorySlug(), item.key(), a, b, c, ctx));
         }
+        body.put(WORD_REASON_PREFIX + 0, TAG + "'" + a + "'은(는) 아이디어의 핵심 소재로 중심을 잡습니다.");
+        body.put(WORD_REASON_PREFIX + 1, TAG + "'" + b + "'은(는) 방식과 성격을 정해 '" + a + "'에 새로운 쓰임을 줍니다.");
+        body.put(WORD_REASON_PREFIX + 2, TAG + "'" + c + "'은(는) 사용 장면이 되어 앞의 두 단어가 만나는 이유를 만듭니다.");
+        body.put(QUESTIONS_KEY, "이 아이디어를 가장 먼저 써 볼 사람은 누구이고, 그 사람은 지금 어떻게 해결하고 있나요?\n"
+                + "'" + b + "' 없이도 같은 결과가 나온다면, 이 조합만의 차별점은 무엇일까요?\n"
+                + "일주일 안에 작게 시험해 본다면 무엇부터 확인하고 싶나요?");
         return body;
     }
 

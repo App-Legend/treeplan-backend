@@ -53,6 +53,10 @@ public class Result {
     @Column(columnDefinition = "TEXT")
     private String bodyJson;
 
+    /** 단어별 연결 이유와 개선 질문: {"wordReasons":[...],"improvementQuestions":[...]}. 이전에 만든 결과물은 null */
+    @Column(columnDefinition = "TEXT")
+    private String extrasJson;
+
     @Column(nullable = false)
     private boolean edited;
 
@@ -90,8 +94,9 @@ public class Result {
         this.updatedAt = this.createdAt;
     }
 
-    public void succeed(String bodyJson) {
+    public void succeed(String bodyJson, String extrasJson) {
         this.bodyJson = bodyJson;
+        this.extrasJson = extrasJson;
         this.status = GenerationStatus.SUCCESS;
         this.failureReason = null;
         this.edited = false;
@@ -122,6 +127,7 @@ public class Result {
         this.authorId = authorId;
         this.status = GenerationStatus.GENERATING;
         this.bodyJson = null;
+        this.extrasJson = null;
         this.edited = false;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
@@ -142,6 +148,7 @@ public class Result {
     public String getTitle() { return title; }
     public List<String> getWords() { return words; }
     public String getBodyJson() { return bodyJson; }
+    public String getExtrasJson() { return extrasJson; }
     public boolean isEdited() { return edited; }
     public GenerationStatus getStatus() { return status; }
     public String getFailureReason() { return failureReason; }
