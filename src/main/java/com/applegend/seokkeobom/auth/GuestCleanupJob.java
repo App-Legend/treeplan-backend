@@ -63,6 +63,7 @@ public class GuestCleanupJob {
         delete("delete from Idea i where i.sessionId in :sids or i.userId in :ids", guestIds, sessionIds);
         delete("delete from Draw d where d.sessionId in :sids or d.userId in :ids", guestIds, sessionIds);
         delete("delete from WordNode w where w.sessionId in :sids", guestIds, sessionIds);
+        delete("delete from PinnedWord p where p.sessionId in :sids", guestIds, sessionIds);
         delete("delete from SessionMember m where m.sessionId in :sids or m.userId in :ids", guestIds, sessionIds);
         delete("delete from IdeaSession s where s.id in :sids", guestIds, sessionIds);
         delete("delete from RefreshToken t where t.userId in :ids", guestIds, sessionIds);

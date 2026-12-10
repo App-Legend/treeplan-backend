@@ -27,7 +27,9 @@ public class CatalogService {
     public record WordDto(Long id, String text, List<WordDto> children) {}
     /** 뿌리(하위 카테고리). wordCount는 이 세션에서 뻗은 단어 수, expandCount는 뻗은 횟수, remaining은 더 뻗을 수 있는 횟수 */
     public record WordGroupDto(Long id, String text, int wordCount, int expandCount, int remaining, List<WordDto> children) {}
-    public record WordTreeDto(Long categoryId, String name, int wordCount, int maxExpandsPerRoot, List<WordGroupDto> groups) {}
+    /** pinned: 이 세션에서 팀이 함께 고정한 단어 (고정한 순서, 최대 3개) */
+    public record WordTreeDto(Long categoryId, String name, int wordCount, int maxExpandsPerRoot, List<WordGroupDto> groups,
+                              List<String> pinned) {}
 
     /** 팀이 정한 기본 카테고리 + (로그인했다면) 내가 만든 카테고리. 다른 사람이 만든 것은 보이지 않는다. */
     public List<CategoryDto> listCategories(Long userId) {
@@ -67,7 +69,7 @@ public class CatalogService {
     }
 
     /** 뿌리 3개 + (sessionId가 있으면) 그 세션에서 뻗은 단어를 트리로 묶는다. */
-    public WordTreeDto wordTree(Long categoryId, Long sessionId) {
+    public WordTreeDto wordTree(Long categoryId, Long sessionId, List<String> pinned) {
         Category category = requireCategory(categoryId);
         List<WordNode> roots = wordNodes.findByCategoryIdAndSessionIdIsNullOrderByIdAsc(categoryId).stream()
                 .filter(WordNode::isRoot).toList();
@@ -85,7 +87,8 @@ public class CatalogService {
             groups.add(new WordGroupDto(root.getId(), root.getText(), rootWords.size(), expands,
                     Math.max(0, WordNode.MAX_EXPANDS_PER_ROOT - expands), childrenOf(root.getId(), byParent)));
         }
-        return new WordTreeDto(category.getId(), category.getName(), words.size(), WordNode.MAX_EXPANDS_PER_ROOT, groups);
+        return new WordTreeDto(category.getId(), category.getName(), words.size(), WordNode.MAX_EXPANDS_PER_ROOT, groups,
+                pinned);
     }
 
     private static List<WordDto> childrenOf(Long parentId, Map<Long, List<WordNode>> byParent) {
