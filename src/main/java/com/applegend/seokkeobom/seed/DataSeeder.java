@@ -36,13 +36,14 @@ public class DataSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) throws Exception {
-        if (categories.count() == 0) {
+        if (categories.countByOwnerIdIsNull() == 0) {
             seed("음식 개발", "food", 1, FOOD_ITEMS, FOOD_INSTRUCTION);
             seed("프로그램 개발", "program", 2, PROGRAM_ITEMS, PROGRAM_INSTRUCTION);
             seed("공모전 기획", "contest", 3, CONTEST_ITEMS, CONTEST_INSTRUCTION);
             log.info("기본 카테고리·결과물 양식을 넣었습니다.");
         }
-        for (Category c : categories.findAllByOrderBySortOrderAsc()) {
+        // 사용자가 만든 카테고리의 뿌리는 기본 구성(Subcategories)과 상관없으므로 건드리지 않는다
+        for (Category c : categories.findByOwnerIdIsNullOrderBySortOrderAsc()) {
             syncRoots(c);
         }
     }

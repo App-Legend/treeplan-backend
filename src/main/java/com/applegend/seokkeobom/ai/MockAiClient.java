@@ -18,6 +18,8 @@ import java.util.Set;
  */
 public class MockAiClient implements AiClient {
     private static final String TAG = "[예시 모드] ";
+    private static final List<String> GENERIC_WORDS = List.of("연결고리", "반전", "일상 속 장면", "경계", "리듬", "온도",
+            "거리", "흔적", "변주", "교차점", "작은 습관", "낯선 시선");
 
     @Override
     public String mode() {
@@ -62,6 +64,8 @@ public class MockAiClient implements AiClient {
         taken.addAll(ctx.path());
         List<String> words = new ArrayList<>();
         List<String> pool = new ArrayList<>(Subcategories.sampleWords(ctx.categorySlug(), ctx.rootText()));
+        // 사용자가 만든 카테고리에는 미리 준비한 단어가 없으므로 어느 분야에나 쓸 수 있는 예시 단어를 쓴다
+        if (pool.isEmpty()) pool.addAll(GENERIC_WORDS);
         Collections.shuffle(pool); // 예시 모드도 매번 다른 순서
         for (String w : pool) {
             if (words.size() >= ctx.count()) break;
@@ -95,7 +99,7 @@ public class MockAiClient implements AiClient {
                 if (key.equals("reason")) {
                     yield "'" + a + "'은(는) 핵심 소재, '" + b + "'은(는) 방식·성격, '" + c + "'은(는) 사용 장면을 맡아 서로 비어 있는 부분을 채웁니다.";
                 }
-                yield TAG + "예시 내용";
+                yield TAG + "'" + a + "', '" + b + "', '" + c + "' 조합으로 채울 내용의 예시입니다." + fb;
             }
         };
     }
