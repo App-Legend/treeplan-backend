@@ -2,6 +2,7 @@ package com.applegend.seokkeobom.category;
 
 import com.applegend.seokkeobom.ai.AiClient;
 import com.applegend.seokkeobom.ai.AiException;
+import com.applegend.seokkeobom.ai.AiKeyException;
 import com.applegend.seokkeobom.ai.WordContext;
 import com.applegend.seokkeobom.common.ApiException;
 import com.applegend.seokkeobom.session.SessionEventPublisher;
@@ -126,6 +127,8 @@ public class WordTreeService {
             List<String> generated;
             try {
                 generated = ai.generateWords(ctx);
+            } catch (AiKeyException e) {
+                throw ApiException.badRequest("INVALID_AI_KEY", e.getMessage());
             } catch (AiException e) {
                 throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_FAILED", e.getMessage());
             }

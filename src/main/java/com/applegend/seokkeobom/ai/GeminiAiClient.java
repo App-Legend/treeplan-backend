@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Gemini generateContent REST 호출. API 키는 서버 환경변수에만 있고 브라우저로 나가지 않는다.
+ * Gemini generateContent REST 호출. 키는 서버 환경변수 또는 요청 헤더(RoutingAiClient)로 받으며 응답·로그에 싣지 않는다.
  * 아이디어·결과물은 품질 우선 모델(model), 단어 트리 가지 뻗기는 응답이 빠른 모델(wordModel)을 쓴다.
  * 503(사용량 많음)·500·응답 형식 오류는 잠시 뒤 같은 모델로 다시 시도한다.
  * 시간 초과·429(할당량)·404이거나 재시도도 실패하면 대체 모델들(fallbackModels)을 순서대로 시도한다. (위험 3)
@@ -161,7 +161,12 @@ public class GeminiAiClient implements AiClient {
             throw new BusyException("AI 응답이 늦어지고 있습니다. 같은 조합으로 다시 시도해 주세요.", false, e);
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
-            log.warn("Gemini {} HTTP {}: {}", m, status, trim(e.getResponseBodyAsString(), 300));
+            String errorBody = e.getResponseBodyAsString();
+            log.warn("Gemini {} HTTP {}: {}", m, status, trim(errorBody, 300));
+            if (status == 401 || status == 403 || (status == 400 && errorBody.contains("API_KEY_INVALID"))) {
+                // 키가 틀렸거나 쓸 수 없는 경우: 다시 시도하거나 대체 모델로 넘어가도 소용없다.
+                throw new AiKeyException("Gemini 키를 사용할 수 없어요. 키가 올바른지, 사용 권한이 있는지 확인해 주세요.", e);
+            }
             if (status == 503 || status == 500) {
                 throw new BusyException("지금 AI 사용량이 많아 응답하지 못했어요. 잠시 후 다시 시도해 주세요.", true, e);
             }

@@ -2,6 +2,7 @@ package com.applegend.seokkeobom.idea;
 
 import com.applegend.seokkeobom.ai.AiClient;
 import com.applegend.seokkeobom.ai.AiException;
+import com.applegend.seokkeobom.ai.AiKeyException;
 import com.applegend.seokkeobom.ai.GenerationContext;
 import com.applegend.seokkeobom.ai.IdeaDraft;
 import com.applegend.seokkeobom.category.CatalogService;
@@ -78,6 +79,11 @@ public class IdeaService {
         try {
             IdeaDraft draft = ai.generateIdea(ctx);
             idea.succeed(draft.title(), draft.summary());
+        } catch (AiKeyException e) {
+            // 키 문제는 화면이 키 입력창을 다시 열 수 있게 오류로 알린다. 아이디어는 '만드는 중'으로 남기지 않는다.
+            idea.fail(e.getMessage());
+            ideas.save(idea);
+            throw ApiException.badRequest("INVALID_AI_KEY", e.getMessage());
         } catch (AiException e) {
             idea.fail(e.getMessage());
         } catch (RuntimeException e) {
