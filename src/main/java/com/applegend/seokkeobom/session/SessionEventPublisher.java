@@ -17,6 +17,10 @@ public class SessionEventPublisher {
     public static final String TREE_EXPANDED = "TREE_EXPANDED";
     /** 누군가 단어 트리를 초기화함 */
     public static final String TREE_RESET = "TREE_RESET";
+    /** 팀원이 결과물의 항목을 고침 (동시 편집) */
+    public static final String RESULT_UPDATED = "RESULT_UPDATED";
+    /** 팀원이 결과물의 어느 항목을 보거나 고치는 중인지 (참여자 커서) */
+    public static final String PRESENCE = "PRESENCE";
 
     private final SimpMessagingTemplate messaging;
 

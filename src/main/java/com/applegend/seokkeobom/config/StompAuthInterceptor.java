@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
 @Component
 public class StompAuthInterceptor implements ChannelInterceptor {
     private static final Pattern SESSION_TOPIC = Pattern.compile("^/topic/sessions/(\\d+)/events$");
+    private static final Pattern PRESENCE_DESTINATION = Pattern.compile("^/app/sessions/(\\d+)/presence$");
 
     private final JwtProvider jwtProvider;
     private final SessionMemberRepository members;
@@ -56,8 +57,14 @@ public class StompAuthInterceptor implements ChannelInterceptor {
                 throw new MessageDeliveryException("NOT_MEMBER");
             }
         } else if (StompCommand.SEND.equals(accessor.getCommand())) {
-            // 이 채널은 서버 → 클라이언트 알림 전용이다.
-            throw new MessageDeliveryException("READ_ONLY_CHANNEL");
+            // 이 채널은 서버 → 클라이언트 알림 전용이다. 예외로, 결과물을 함께 보는 참여자 커서만 그 세션의 참여자가 보낼 수 있다.
+            Principal user = accessor.getUser();
+            String dest = accessor.getDestination();
+            Matcher m = dest == null ? null : PRESENCE_DESTINATION.matcher(dest);
+            if (user == null || m == null || !m.matches()) throw new MessageDeliveryException("READ_ONLY_CHANNEL");
+            if (!members.existsBySessionIdAndUserId(Long.valueOf(m.group(1)), Long.valueOf(user.getName()))) {
+                throw new MessageDeliveryException("NOT_MEMBER");
+            }
         }
         return message;
     }

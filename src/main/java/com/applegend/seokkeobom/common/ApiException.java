@@ -13,8 +13,17 @@ public class ApiException extends RuntimeException {
         this.code = code;
     }
 
+    /** 오류 응답에 함께 실을 정보 (선택) */
+    private Object data;
+
     public HttpStatus getStatus() { return status; }
     public String getCode() { return code; }
+    public Object getData() { return data; }
+
+    public ApiException withData(Object data) {
+        this.data = data;
+        return this;
+    }
 
     public static ApiException notFound(String code, String message) {
         return new ApiException(HttpStatus.NOT_FOUND, code, message);

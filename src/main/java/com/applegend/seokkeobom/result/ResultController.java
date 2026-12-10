@@ -32,7 +32,14 @@ public class ResultController {
 
     @PatchMapping("/results/{id}")
     public ResultResponse update(@PathVariable Long id, @RequestBody UpdateRequest req) {
-        return resultService.update(id, CurrentUser.id(), req == null ? null : req.items());
+        return resultService.update(id, CurrentUser.id(), req == null ? null : req.items(),
+                req == null ? null : req.baseVersions());
+    }
+
+    /** 지금 이 결과물을 보거나 고치는 중인 참여자(커서). 실시간 알림을 놓쳤을 때 현재 상태를 한 번에 받는다. */
+    @GetMapping("/results/{id}/presence")
+    public java.util.List<PresenceInfo> presence(@PathVariable Long id) {
+        return resultService.presence(id, CurrentUser.id());
     }
 
     @PostMapping("/results/{id}/regenerate")
