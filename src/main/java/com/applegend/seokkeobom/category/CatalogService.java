@@ -22,16 +22,38 @@ public class CatalogService {
         this.objectMapper = objectMapper;
     }
 
-    public record CategoryDto(Long id, String name, String slug) {}
+    /** custom 은 사용자가 직접 만든 카테고리인지 */
+    public record CategoryDto(Long id, String name, String slug, boolean custom) {}
     public record WordDto(Long id, String text, List<WordDto> children) {}
     /** 뿌리(하위 카테고리). wordCount는 이 세션에서 뻗은 단어 수, expandCount는 뻗은 횟수, remaining은 더 뻗을 수 있는 횟수 */
     public record WordGroupDto(Long id, String text, int wordCount, int expandCount, int remaining, List<WordDto> children) {}
     public record WordTreeDto(Long categoryId, String name, int wordCount, int maxExpandsPerRoot, List<WordGroupDto> groups) {}
 
-    public List<CategoryDto> listCategories() {
-        return categories.findAllByOrderBySortOrderAsc().stream()
-                .map(c -> new CategoryDto(c.getId(), c.getName(), c.getSlug()))
-                .toList();
+    /** 팀이 정한 기본 카테고리 + (로그인했다면) 내가 만든 카테고리. 다른 사람이 만든 것은 보이지 않는다. */
+    public List<CategoryDto> listCategories(Long userId) {
+        List<Category> all = new ArrayList<>(categories.findByOwnerIdIsNullOrderBySortOrderAsc());
+        if (userId != null) all.addAll(categories.findByOwnerIdAndDeletedFalseOrderByIdAsc(userId));
+        return all.stream().map(c -> new CategoryDto(c.getId(), c.getName(), c.getSlug(), c.isCustom())).toList();
+    }
+
+    /** 카테고리 ID → 이름. 사용자가 만들었거나 지운 카테고리도 포함한다. (히스토리의 이름 표시용) */
+    public Map<Long, String> categoryNames(Collection<Long> ids) {
+        Map<Long, String> names = new HashMap<>();
+        categories.findAllById(new HashSet<>(ids)).forEach(c -> names.put(c.getId(), c.getName()));
+        return names;
+    }
+
+    /**
+     * 지금 이 요청에서 쓸 수 있는 카테고리. 기본 카테고리는 누구나, 사용자 카테고리는 만든 사람과
+     * 만든 사람이 방장인 세션의 참여자(팀원)만 쓸 수 있다. 지운 카테고리는 새로 쓸 수 없다.
+     * 다른 사람의 카테고리는 존재 자체를 드러내지 않도록 '없음'으로 답한다.
+     */
+    public Category requireUsableCategory(Long id, Long userId, Long sessionOwnerId) {
+        Category c = requireCategory(id);
+        boolean usable = !c.isDeleted()
+                && (!c.isCustom() || c.getOwnerId().equals(userId) || c.getOwnerId().equals(sessionOwnerId));
+        if (!usable) throw ApiException.notFound("CATEGORY_NOT_FOUND", "존재하지 않는 카테고리입니다.");
+        return c;
     }
 
     public Category requireCategory(Long id) {

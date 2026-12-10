@@ -138,6 +138,24 @@ class GeminiAiClientTest {
     }
 
     @Test
+    void rejectedApiKeyIsReportedAsKeyProblemWithoutFallback() {
+        respond("main", 400, "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\","
+                + "\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}");
+        assertThatThrownBy(() -> client().generateIdea(IDEA))
+                .isInstanceOf(AiKeyException.class)
+                .hasMessageContaining("Gemini 키");
+        // 키가 틀렸으니 대체 모델로 넘어가도 소용없다
+        assertThat(calls).containsExactly("main");
+    }
+
+    @Test
+    void forbiddenApiKeyIsReportedAsKeyProblem() {
+        respond("word", 403, "{\"error\":{\"code\":403,\"status\":\"PERMISSION_DENIED\"}}");
+        assertThatThrownBy(() -> client().generateWords(WORDS)).isInstanceOf(AiKeyException.class);
+        assertThat(calls).containsExactly("word");
+    }
+
+    @Test
     void blankIdeaIsRejected() throws Exception {
         respond("main", 200, gemini("{\"title\":\"\",\"summary\":\"s\"}"));
         assertThatThrownBy(() -> client().generateIdea(IDEA)).isInstanceOf(AiException.class);
