@@ -54,6 +54,12 @@ public class RoutingAiClient implements AiClient {
         return call(client -> client.generateWords(ctx));
     }
 
+    /** 요청 헤더에 키가 있으면 그 키를, 없으면 서버 기본 클라이언트(서버 키 또는 예시 모드)를 확인한다. */
+    @Override
+    public void verifyKey() {
+        resolve().verifyKey();
+    }
+
     /** 응답에 싣는 표시 값이라 형식이 틀린 키여도 오류를 내지 않고 서버 기본값을 돌려준다. */
     @Override
     public String mode() {
