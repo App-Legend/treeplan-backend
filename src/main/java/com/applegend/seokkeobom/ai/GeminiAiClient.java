@@ -126,6 +126,42 @@ public class GeminiAiClient implements AiClient {
         return words;
     }
 
+    /**
+     * 키 확인: 단어 모델의 정보만 조회한다 (글을 만들지 않으므로 토큰을 쓰지 않는다).
+     * 키가 틀리거나 권한이 없으면 AiKeyException, 그 밖의 실패는 '확인하지 못함'(AiException).
+     */
+    @Override
+    public void verifyKey() {
+        try {
+            wordClient.get().uri("/models/{model}", wordModel).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            int status = e.getStatusCode().value();
+            String errorBody = e.getResponseBodyAsString();
+            log.warn("Gemini key check {} HTTP {}: {}", wordModel, status, trim(errorBody, 300));
+            if (isKeyProblem(status, errorBody)) {
+                throw new AiKeyException(KEY_REJECTED, e);
+            }
+            if (status == 429) {
+                throw new AiException("AI 사용량이 많아 지금은 키를 확인하지 못했어요. 1분쯤 뒤 다시 시도해 주세요.", e);
+            }
+            if (status == 404) {
+                throw new AiException("설정된 AI 모델을 쓸 수 없어 키를 확인하지 못했어요. 관리자에게 알려 주세요.", e);
+            }
+            throw new AiException(KEY_CHECK_FAILED, e);
+        } catch (RestClientException e) {
+            log.warn("Gemini key check {} failed: {}", wordModel, e.getMostSpecificCause().toString());
+            throw new AiException(KEY_CHECK_FAILED, e);
+        }
+    }
+
+    static final String KEY_REJECTED = "Gemini 키를 사용할 수 없어요. 키가 올바른지, 사용 권한이 있는지 확인해 주세요.";
+    static final String KEY_CHECK_FAILED = "AI 서비스에 연결하지 못해 키를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.";
+
+    /** 키가 틀렸거나 쓸 수 없는 경우: 다시 시도하거나 대체 모델로 넘어가도 소용없다. */
+    private static boolean isKeyProblem(int status, String errorBody) {
+        return status == 401 || status == 403 || (status == 400 && errorBody.contains("API_KEY_INVALID"));
+    }
+
     /** 같은 모델로 재시도한 뒤, 필요하면 대체 모델로 넘어간다. */
     private JsonNode call(RestClient client, String primary, String system, String prompt, double temperature) {
         List<String> models = new ArrayList<>(List.of(primary));
@@ -175,9 +211,8 @@ public class GeminiAiClient implements AiClient {
             int status = e.getStatusCode().value();
             String errorBody = e.getResponseBodyAsString();
             log.warn("Gemini {} HTTP {}: {}", m, status, trim(errorBody, 300));
-            if (status == 401 || status == 403 || (status == 400 && errorBody.contains("API_KEY_INVALID"))) {
-                // 키가 틀렸거나 쓸 수 없는 경우: 다시 시도하거나 대체 모델로 넘어가도 소용없다.
-                throw new AiKeyException("Gemini 키를 사용할 수 없어요. 키가 올바른지, 사용 권한이 있는지 확인해 주세요.", e);
+            if (isKeyProblem(status, errorBody)) {
+                throw new AiKeyException(KEY_REJECTED, e);
             }
             if (status == 503 || status == 500) {
                 throw new BusyException("지금 AI 사용량이 많아 응답하지 못했어요. 잠시 후 다시 시도해 주세요.", true, e);

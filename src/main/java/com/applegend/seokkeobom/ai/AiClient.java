@@ -20,6 +20,13 @@ public interface AiClient {
 
     String mode();
 
+    /**
+     * 키가 실제로 쓸 수 있는지 확인한다. 쓸 수 없으면 AiKeyException, 확인하지 못했으면 AiException.
+     * 예시 모드는 확인할 것이 없으므로 아무 일도 하지 않는다.
+     */
+    default void verifyKey() {
+    }
+
     /** 단어 생성에 쓰는 모델 표시 (따로 두지 않으면 mode()와 같음) */
     default String wordMode() {
         return mode();
