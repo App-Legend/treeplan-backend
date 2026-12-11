@@ -57,6 +57,9 @@ app:
     # 로그인하지 않은 게스트의 작업은 마지막 활동 후 이 시간이 지나면 지운다 (기획서: 24시간). 예약 작업은 매시 정각에 돈다.
     retention-hours: ${GUEST_RETENTION_HOURS:24}
     cleanup-cron: "${GUEST_CLEANUP_CRON:0 0 * * * *}"
+  web:
+    # 합친 배포(#32): 프론트 빌드 결과 폴더. 안에 index.html 이 있을 때만 / 에서 화면을 내려준다. 이미지에서는 /app/web
+    dir: ${WEB_DIR:/app/web}
   export:
     pdf-font-path: ${PDF_FONT_PATH:}
 
