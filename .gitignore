@@ -4,3 +4,6 @@ build/
 .idea/
 *.iml
 .DS_Store
+
+# 합친 배포: CI가 프론트 빌드 결과를 복사해 넣는 곳 (이미지 안 /app/web)
+src/main/jib/app/web/
