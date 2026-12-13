@@ -23,12 +23,23 @@ public class RoutingAiClient implements AiClient {
     private final AiClient defaultClient;
     private final Function<String, AiClient> userKeyClients;
     private final Supplier<String> requestKey;
+    /** 키가 없을 때 단어를 예시(가짜) 단어로 만들어도 되는지. false 면 키를 연결하라고 안내한다 */
+    private final boolean mockWordsAllowed;
+
+    public static final String KEY_REQUIRED_FOR_WORDS =
+            "단어를 만들려면 Gemini API 키를 연결해 주세요. 오른쪽 위 'AI 키'에서 키를 넣으면 바로 쓸 수 있어요.";
 
     public RoutingAiClient(AiClient defaultClient, Function<String, AiClient> userKeyClients,
                            Supplier<String> requestKey) {
+        this(defaultClient, userKeyClients, requestKey, true);
+    }
+
+    public RoutingAiClient(AiClient defaultClient, Function<String, AiClient> userKeyClients,
+                           Supplier<String> requestKey, boolean mockWordsAllowed) {
         this.defaultClient = defaultClient;
         this.userKeyClients = userKeyClients;
         this.requestKey = requestKey;
+        this.mockWordsAllowed = mockWordsAllowed;
     }
 
     /** 지금 처리 중인 HTTP 요청의 X-Gemini-Key 헤더 (요청 밖이면 null) */
@@ -51,6 +62,10 @@ public class RoutingAiClient implements AiClient {
 
     @Override
     public List<String> generateWords(WordContext ctx) {
+        // 요청 키도 서버 키도 없으면 예시 단어 대신 키를 연결하라고 안내한다 (가짜 단어가 진짜처럼 보이지 않게)
+        if (!mockWordsAllowed && resolve() == defaultClient && MockAiClient.MODE.equals(defaultClient.wordMode())) {
+            throw new AiKeyRequiredException(KEY_REQUIRED_FOR_WORDS);
+        }
         return call(client -> client.generateWords(ctx));
     }
 

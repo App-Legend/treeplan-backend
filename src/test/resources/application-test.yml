@@ -10,3 +10,5 @@ spring:
 app:
   ai:
     gemini-api-key: ""
+    # 대부분의 테스트는 키 없이 단어 트리를 쓰므로 예시 단어를 허용한다. 키가 없을 때 막는 동작은 AiKeyRequiredTest 에서 따로 본다
+    mock-words: true
