@@ -43,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
     "spring.datasource.url=jdbc:h2:mem:realtime;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
     "spring.datasource.username=sa",
     "spring.datasource.password=",
+    "app.realtime.offline-grace=PT0.3S",
 })
 class RealtimeEditingLargeTest {
     private static final String PASSWORD = "abcd1234";
@@ -164,6 +165,50 @@ class RealtimeEditingLargeTest {
         assertThat(changed.get("content")).isEqualTo("실시간으로 고침");
         assertThat(((Number) changed.get("version")).intValue()).isEqualTo(1);
         assertThat(((Number) ((Map<?, ?>) updated.get("data")).get("byUserId")).longValue()).isEqualTo(s.owner().id());
+    }
+
+    @Test
+    void teammatesSeeWhoIsOnlineAndWhoClosedTheTab() throws Exception {
+        Scene s = scene();
+        StompSession ownerWs = connect(s.owner().token());
+        BlockingQueue<Map<?, ?>> ownerEvents = subscribe(ownerWs, s.sessionId());
+        // 방장의 구독이 서버에 자리 잡을 때까지 기다린다 (온라인으로 잡히면 구독이 처리된 것)
+        for (int i = 0; i < 50 && !memberOnline(s, s.owner()); i++) Thread.sleep(100);
+        assertThat(memberOnline(s, s.owner())).as("세션 화면에 들어온 방장은 온라인").isTrue();
+        assertThat(memberOnline(s, s.member())).as("아직 접속하지 않은 팀원은 오프라인").isFalse();
+
+        StompSession memberWs = connect(s.member().token());
+        subscribe(memberWs, s.sessionId());
+        Map<?, ?> online = nextAbout(ownerEvents, "MEMBER_ONLINE", s.member().id(), 5);
+        assertThat(online).as("팀원이 세션 화면에 들어오면 온라인 알림").isNotNull();
+        assertThat(((Number) ((Map<?, ?>) online.get("data")).get("userId")).longValue()).isEqualTo(s.member().id());
+        assertThat(memberOnline(s, s.member())).isTrue();
+
+        memberWs.disconnect();
+        Map<?, ?> offline = nextAbout(ownerEvents, "MEMBER_OFFLINE", s.member().id(), 5);
+        assertThat(offline).as("팀원이 탭을 닫으면 잠시 뒤 오프라인 알림").isNotNull();
+        assertThat(((Number) ((Map<?, ?>) offline.get("data")).get("userId")).longValue()).isEqualTo(s.member().id());
+        assertThat(memberOnline(s, s.member())).isFalse();
+        assertThat(memberOnline(s, s.owner())).as("남아 있는 방장은 온라인").isTrue();
+    }
+
+    /** type 이 맞고 data.userId 가 그 사람인 이벤트 (방장 자신의 온라인 알림 등은 건너뛴다) */
+    private static Map<?, ?> nextAbout(BlockingQueue<Map<?, ?>> events, String type, long userId, long seconds)
+            throws InterruptedException {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        while (System.nanoTime() < end) {
+            Map<?, ?> e = next(events, type, 1);
+            if (e != null && ((Number) ((Map<?, ?>) e.get("data")).get("userId")).longValue() == userId) return e;
+        }
+        return null;
+    }
+
+    /** 참여자 목록 API 에서 그 사람의 online 값 */
+    private boolean memberOnline(Scene s, User who) {
+        for (JsonNode m : call(HttpMethod.GET, "/sessions/" + s.sessionId(), s.owner().token(), null).get("members")) {
+            if (m.get("userId").asLong() == who.id()) return m.get("online").asBoolean();
+        }
+        throw new AssertionError("참여자 목록에 없음");
     }
 
     @Test

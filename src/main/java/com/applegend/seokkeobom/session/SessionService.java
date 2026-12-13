@@ -28,17 +28,19 @@ public class SessionService {
     private final UserRepository users;
     private final SessionEventPublisher events;
     private final Accounts accounts;
+    private final OnlineRegistry online;
     private final Duration inactiveLimit;
     private final SecureRandom random = new SecureRandom();
 
     public SessionService(IdeaSessionRepository sessions, SessionMemberRepository members, UserRepository users,
-                          SessionEventPublisher events, Accounts accounts,
+                          SessionEventPublisher events, Accounts accounts, OnlineRegistry online,
                           @Value("${app.session.inactive-days}") long inactiveDays) {
         this.sessions = sessions;
         this.members = members;
         this.users = users;
         this.events = events;
         this.accounts = accounts;
+        this.online = online;
         this.inactiveLimit = Duration.ofDays(inactiveDays);
     }
 
@@ -98,7 +100,8 @@ public class SessionService {
         Map<Long, String> names = users.findAllById(list.stream().map(SessionMember::getUserId).toList()).stream()
                 .collect(Collectors.toMap(User::getId, User::getName));
         List<MemberDto> dtos = list.stream()
-                .map(m -> new MemberDto(m.getUserId(), names.getOrDefault(m.getUserId(), "알 수 없음"), m.getRole(), m.getJoinedAt()))
+                .map(m -> new MemberDto(m.getUserId(), names.getOrDefault(m.getUserId(), "알 수 없음"), m.getRole(), m.getJoinedAt(),
+                        online.isOnline(sessionId, m.getUserId())))
                 .toList();
         MemberRole myRole = list.stream().filter(m -> m.getUserId().equals(userId))
                 .map(SessionMember::getRole).findFirst().orElse(MemberRole.MEMBER);
