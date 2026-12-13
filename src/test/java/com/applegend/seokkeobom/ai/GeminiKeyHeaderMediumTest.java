@@ -27,6 +27,8 @@ class GeminiKeyHeaderMediumTest extends ApiTestSupport {
     private static final String KEY_HEADER = "X-Gemini-Key";
     private static final String GOOD_KEY = "AIzaSyGoodKeyForTest_1234567890";
     private static final String BAD_KEY = "AIzaSyBadKeyForTest_0000000000";
+    /** 가짜 Gemini 가 서버 오류(500)를 돌려주는 키 */
+    private static final String DOWN_KEY = "AIzaSyDownKeyForTest_000000000";
     private static final String WORDS = "[\"새벽시장\",\"갯벌\",\"노을빛\",\"등대\",\"소금꽃\",\"파도소리\",\"모래성\",\"부두\",\"해무\",\"조개껍데기\"]";
 
     private static HttpServer fake;
@@ -41,7 +43,10 @@ class GeminiKeyHeaderMediumTest extends ApiTestSupport {
             seenKeys.add(key);
             int status = 200;
             String body;
-            if (BAD_KEY.equals(key)) {
+            if (DOWN_KEY.equals(key)) {
+                status = 500;
+                body = "{\"error\":{\"code\":500,\"status\":\"INTERNAL\"}}";
+            } else if (BAD_KEY.equals(key)) {
                 status = 400;
                 body = "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\","
                         + "\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}";
@@ -132,6 +137,65 @@ class GeminiKeyHeaderMediumTest extends ApiTestSupport {
                 "{\"sessionId\":" + sessionId + "}", 400);
         assertThat(code(res)).isEqualTo("INVALID_AI_KEY");
         assertThat(seenKeys).isEmpty();
+    }
+
+    // ---------- 키 연결 확인 (POST /ai/key-check) ----------
+
+    @Test
+    void keyCheckWithGoodKeyCallsGeminiAndReportsRequestKey() throws Exception {
+        var res = perform(post("/ai/key-check").header(KEY_HEADER, GOOD_KEY), signup(), null, 200);
+        JsonNode body = json(res);
+        assertThat(body.get("aiEnabled").asBoolean()).isTrue();
+        assertThat(body.get("source").asText()).isEqualTo("REQUEST_KEY");
+        assertThat(body.get("wordMode").asText()).startsWith("gemini:");
+        assertThat(seenKeys).containsOnly(GOOD_KEY);
+        assertThat(res.getResponse().getContentAsString(StandardCharsets.UTF_8)).doesNotContain(GOOD_KEY);
+    }
+
+    @Test
+    void keyCheckWithRejectedKeyGivesInvalidAiKey() throws Exception {
+        var res = perform(post("/ai/key-check").header(KEY_HEADER, BAD_KEY), signup(), null, 400);
+        assertThat(code(res)).isEqualTo("INVALID_AI_KEY");
+        assertThat(res.getResponse().getContentAsString(StandardCharsets.UTF_8)).doesNotContain(BAD_KEY);
+    }
+
+    @Test
+    void keyCheckWithMalformedKeyDoesNotCallGemini() throws Exception {
+        var res = perform(post("/ai/key-check").header(KEY_HEADER, "not a key"), signup(), null, 400);
+        assertThat(code(res)).isEqualTo("INVALID_AI_KEY");
+        assertThat(seenKeys).isEmpty();
+    }
+
+    @Test
+    void keyCheckThatCannotReachGeminiIsNotReportedAsBadKey() throws Exception {
+        var res = perform(post("/ai/key-check").header(KEY_HEADER, DOWN_KEY), signup(), null, 503);
+        assertThat(code(res)).isEqualTo("AI_KEY_CHECK_FAILED");
+    }
+
+    @Test
+    void keyCheckWithoutHeaderReportsMockMode() throws Exception {
+        JsonNode body = json(perform(post("/ai/key-check"), guest(), null, 200));
+        assertThat(body.get("aiEnabled").asBoolean()).isFalse();
+        assertThat(body.get("source").asText()).isEqualTo("MOCK");
+        assertThat(body.get("mode").asText()).isEqualTo("mock");
+        assertThat(seenKeys).isEmpty();
+    }
+
+    @Test
+    void keyCheckNeedsLogin() throws Exception {
+        perform(post("/ai/key-check").header(KEY_HEADER, GOOD_KEY), null, null, 401);
+        assertThat(seenKeys).isEmpty();
+    }
+
+    @Test
+    void keyCheckIsLimitedPerUser() throws Exception {
+        String token = guest();
+        for (int i = 0; i < KeyCheckLimiter.MAX_PER_WINDOW; i++) {
+            perform(post("/ai/key-check"), token, null, 200);
+        }
+        assertThat(code(perform(post("/ai/key-check"), token, null, 429))).isEqualTo("TOO_MANY_KEY_CHECKS");
+        // 다른 사용자는 영향을 받지 않는다
+        perform(post("/ai/key-check"), guest(), null, 200);
     }
 
     // ---------- 아이디어 생성 ----------
