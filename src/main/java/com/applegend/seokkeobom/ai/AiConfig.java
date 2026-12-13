@@ -23,6 +23,7 @@ public class AiConfig {
                              @Value("${app.ai.timeout-seconds}") long timeoutSeconds,
                              @Value("${app.ai.word-timeout-seconds}") long wordTimeoutSeconds,
                              @Value("${app.ai.fallback-timeout-seconds}") long fallbackTimeoutSeconds,
+                             @Value("${app.ai.mock-words:false}") boolean mockWordsAllowed,
                              ObjectMapper objectMapper) {
         Function<String, AiClient> geminiWith = key -> new GeminiAiClient(baseUrl, key, model, wordModel, fallbackModel,
                 Duration.ofSeconds(timeoutSeconds), Duration.ofSeconds(wordTimeoutSeconds),
@@ -36,6 +37,6 @@ public class AiConfig {
             log.info("Gemini 모델 {} 사용 (단어 생성 {}, 대체 {})", model, wordModel, fallbackModel);
             serverDefault = geminiWith.apply(apiKey);
         }
-        return new RoutingAiClient(serverDefault, geminiWith, RoutingAiClient::currentRequestKey);
+        return new RoutingAiClient(serverDefault, geminiWith, RoutingAiClient::currentRequestKey, mockWordsAllowed);
     }
 }
