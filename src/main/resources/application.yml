@@ -50,6 +50,9 @@ app:
     word-timeout-seconds: ${AI_WORD_TIMEOUT_SECONDS:20}
     # 대체 모델(3.5-flash, 평소 약 5초)의 대기 시간
     fallback-timeout-seconds: ${AI_FALLBACK_TIMEOUT_SECONDS:60}
+  realtime:
+    # 마지막 연결이 끊긴 뒤 이만큼 다시 붙지 않으면 오프라인으로 알린다 (새로고침 때 깜빡임 방지)
+    offline-grace: PT5S
   session:
     inactive-days: 30
     expiry-cron: "0 0 4 * * *"

@@ -11,6 +11,10 @@ import java.util.Map;
 public class SessionEventPublisher {
     public static final String MEMBER_JOINED = "MEMBER_JOINED";
     public static final String MEMBER_LEFT = "MEMBER_LEFT";
+    /** 참여자가 실시간 채널에 붙음 (탭을 열고 세션 화면에 들어옴) */
+    public static final String MEMBER_ONLINE = "MEMBER_ONLINE";
+    /** 참여자의 마지막 연결이 끊기고 잠시 기다려도 다시 붙지 않음 (탭을 닫음 등) */
+    public static final String MEMBER_OFFLINE = "MEMBER_OFFLINE";
     public static final String RESULT_CREATED = "RESULT_CREATED";
     public static final String SESSION_CLOSED = "SESSION_CLOSED";
     /** 팀원이 단어 트리에 가지를 뻗음 (협업) */
