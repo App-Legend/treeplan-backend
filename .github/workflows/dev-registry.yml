@@ -5,7 +5,20 @@ on:
     branches: [dev]
   pull_request:
     branches: [dev]
+  # 수동 실행(Actions → Run workflow) 또는 프론트 CI 가 API 로 깨울 때. 프론트 main 에 머지되면 프론트 CI 가
+  # POST /repos/App-Legend/treeplan-backend/actions/workflows/dev-registry.yml/dispatches
+  # {"ref":"dev","inputs":{"frontend_ref":"<프론트 커밋>","reason":"frontend main <커밋>"}} 로 부른다.
+  # 그 토큰(프론트 레포 시크릿 BACKEND_DISPATCH_TOKEN)은 이 레포의 Actions 쓰기 권한만 있으면 된다.
   workflow_dispatch:
+    inputs:
+      frontend_ref:
+        description: '이미지에 넣을 프론트 커밋·브랜치 (비우면 main)'
+        required: false
+        default: 'main'
+      reason:
+        description: '실행 이유 (배포 요약에 표시)'
+        required: false
+        default: '수동 실행'
 
 permissions:
   contents: read
@@ -96,7 +109,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: App-Legend/treeplan-frontend
-          ref: main
+          # 프론트 CI 가 깨웠으면 그 커밋을, 아니면(push·빈 입력) main 을 넣는다
+          ref: ${{ inputs.frontend_ref || 'main' }}
           path: frontend
       - uses: actions/setup-node@v4
         with:
@@ -121,8 +135,11 @@ jobs:
         run: ./gradlew jib -PprojectDataImageTargetEnv=dev -Djib.to.tags=latest --console=plain
       - name: Show image location
         shell: bash
+        env:
+          # 입력값은 셸에 직접 넣지 않고 환경변수로 넘긴다
+          RUN_REASON: ${{ inputs.reason || github.event_name }}
         run: |
-          printf '### Dev image\n\nLatest: `%s/%s/idea-support-server:latest`\n\nCommit: `%s`\n\nFrontend commit: `%s`\n' "$REGISTRY_HOST" "$REGISTRY_NAMESPACE" "$CONTAINER_IMAGE" "$FRONTEND_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Dev image\n\nLatest: `%s/%s/idea-support-server:latest`\n\nCommit: `%s`\n\nFrontend commit: `%s`\n\nTrigger: `%s` (%s)\n' "$REGISTRY_HOST" "$REGISTRY_NAMESPACE" "$CONTAINER_IMAGE" "$FRONTEND_SHA" "$GITHUB_EVENT_NAME" "$RUN_REASON" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy team app and check health
         env:
           DEPLOY_URL: ${{ vars.DEV_DEPLOY_URL }}
