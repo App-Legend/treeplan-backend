@@ -91,13 +91,38 @@ jobs:
           test -n "$REGISTRY_USER"
           test -n "$REGISTRY_PASSWORD"
           echo "CONTAINER_IMAGE=${REGISTRY_HOST}/${REGISTRY_NAMESPACE}/idea-support-server:dev-${GITHUB_SHA}" >> "$GITHUB_ENV"
+      # 화면(프론트)도 같은 이미지에 넣는다: 프론트 main 을 /team2/ 기준으로 빌드해 jib 가 /app/web 으로 복사할 폴더에 둔다
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+        with:
+          repository: App-Legend/treeplan-frontend
+          ref: main
+          path: frontend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend and put it in the image
+        shell: bash
+        working-directory: frontend
+        env:
+          VITE_BASE: /${{ vars.DEV_REGISTRY_NAMESPACE || 'team2' }}/
+          VITE_API_BASE: /${{ vars.DEV_REGISTRY_NAMESPACE || 'team2' }}/api
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          mkdir -p "$GITHUB_WORKSPACE/src/main/jib/app/web"
+          cp -R dist/. "$GITHUB_WORKSPACE/src/main/jib/app/web/"
+          echo "FRONTEND_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - run: chmod +x ./gradlew
       - name: Build and push dev image
         run: ./gradlew jib -PprojectDataImageTargetEnv=dev -Djib.to.tags=latest --console=plain
       - name: Show image location
         shell: bash
         run: |
-          printf '### Dev image\n\nLatest: `%s/%s/idea-support-server:latest`\n\nCommit: `%s`\n' "$REGISTRY_HOST" "$REGISTRY_NAMESPACE" "$CONTAINER_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Dev image\n\nLatest: `%s/%s/idea-support-server:latest`\n\nCommit: `%s`\n\nFrontend commit: `%s`\n' "$REGISTRY_HOST" "$REGISTRY_NAMESPACE" "$CONTAINER_IMAGE" "$FRONTEND_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy team app and check health
         env:
           DEPLOY_URL: ${{ vars.DEV_DEPLOY_URL }}
@@ -161,12 +186,30 @@ jobs:
             health_ok=true
           fi
 
+          # 화면도 같은 주소(/team2/)에서 열리는지 확인한다
+          site_url="https://daelim.minq.live/$prefix/"
+          site_code=$(curl --silent --show-error --max-time 30 \
+            --output deploy-logs/site.html --write-out '%{http_code}' \
+            "$site_url" 2>deploy-logs/site-curl.err)
+          site_exit=$?
+          log "[$(date -u +%FT%TZ)] 화면 확인: HTTP $site_code (curl exit $site_exit)"
+          summary "" "#### 화면 확인" "- URL: $site_url" "- HTTP: \`$site_code\` (curl exit $site_exit)"
+
+          site_ok=false
+          if [[ $site_exit -eq 0 && "$site_code" == 200 ]] && grep -qi '<html' deploy-logs/site.html; then
+            site_ok=true
+          fi
+
           if [[ "$deploy_ok" != true ]]; then
             log "::error::배포 실패 (HTTP $deploy_code). 위 응답 본문과 deploy-logs 아티팩트를 확인하세요."
             exit 1
           fi
           if [[ "$health_ok" != true ]]; then
             log "::error::헬스체크 실패 (HTTP $health_code). $health_url 이 status=ok, database=up 을 돌려줘야 한다."
+            exit 1
+          fi
+          if [[ "$site_ok" != true ]]; then
+            log "::error::화면 확인 실패 (HTTP $site_code). $site_url 이 200과 HTML 을 돌려줘야 한다."
             exit 1
           fi
           jq -r '"- Result: " + .status + "\n- Digest: `" + (.image // "") + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
