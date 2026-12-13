@@ -121,4 +121,38 @@ class RoutingAiClientSmallTest {
         assertThatThrownBy(() -> routing().generateWords(WORDS)).isInstanceOf(AiKeyException.class);
         assertThat(factoryKeys).isEmpty();
     }
+    // ---------- 키가 없을 때 단어 (app.ai.mock-words=false) ----------
+
+    /** 서버 키가 없는(예시 모드) 서버 기본 클라이언트 */
+    private record Mock() implements AiClient {
+        public IdeaDraft generateIdea(GenerationContext ctx) { return new IdeaDraft("mock", "mock"); }
+        public Map<String, String> generateResult(GenerationContext ctx) { return Map.of("who", "mock"); }
+        public List<String> generateWords(WordContext ctx) { return List.of("가짜"); }
+        public String mode() { return MockAiClient.MODE; }
+    }
+
+    @Test
+    void withoutAnyKeyWordsAskForAKeyButIdeasStayInMockMode() {
+        header.set(null);
+        RoutingAiClient ai = new RoutingAiClient(new Mock(), key -> new Named("user:" + key), header::get, false);
+        assertThatThrownBy(() -> ai.generateWords(WORDS))
+                .isInstanceOf(AiKeyRequiredException.class)
+                .isNotInstanceOf(AiKeyException.class)
+                .hasMessageContaining("Gemini API 키를 연결");
+        assertThat(ai.generateIdea(IDEA).title()).isEqualTo("mock");
+    }
+
+    @Test
+    void withUserKeyWordsUseThatKeyEvenWhenMockWordsAreOff() {
+        header.set("AIzaSyUserKeyForTest_1234567890");
+        RoutingAiClient ai = new RoutingAiClient(new Mock(), key -> new Named("user"), header::get, false);
+        assertThat(ai.generateWords(WORDS)).containsExactly("user");
+    }
+
+    @Test
+    void withServerKeyWordsUseTheServerEvenWhenMockWordsAreOff() {
+        header.set(null);
+        RoutingAiClient ai = new RoutingAiClient(new Named("server"), key -> new Named("user"), header::get, false);
+        assertThat(ai.generateWords(WORDS)).containsExactly("server");
+    }
 }

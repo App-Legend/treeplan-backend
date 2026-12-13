@@ -17,13 +17,14 @@ import java.util.Set;
  * 결과에는 '[예시 모드]' 표시가 붙어 실제 AI 결과로 오해하지 않게 한다.
  */
 public class MockAiClient implements AiClient {
+    public static final String MODE = "mock";
     private static final String TAG = "[예시 모드] ";
     private static final List<String> GENERIC_WORDS = List.of("연결고리", "반전", "일상 속 장면", "경계", "리듬", "온도",
             "거리", "흔적", "변주", "교차점", "작은 습관", "낯선 시선");
 
     @Override
     public String mode() {
-        return "mock";
+        return MODE;
     }
 
     @Override

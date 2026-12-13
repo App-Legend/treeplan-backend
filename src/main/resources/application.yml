@@ -38,6 +38,9 @@ app:
   ai:
     # 키가 비어 있으면 예시(mock) 모드로 동작한다. 시연 대비용.
     gemini-api-key: ${GEMINI_API_KEY:}
+    # 쓸 키가 없을 때(요청 키·서버 키 모두 없음) 단어를 예시(가짜) 단어로 만들지. 기본은 만들지 않고 키를 연결하라고 안내한다.
+    # 아이디어·실행안은 지금처럼 예시 모드로 만든다. 키 없이 로컬에서 단어까지 보려면 AI_MOCK_WORDS=true.
+    mock-words: ${AI_MOCK_WORDS:false}
     # gemini-2.5-flash는 새 사용자에게 더 이상 제공되지 않는다(2026-10 확인). 아이디어·결과물은 품질 우선 모델.
     gemini-model: ${GEMINI_MODEL:gemini-3.8-flash}
     # 단어 트리 가지 뻗기는 자주 호출되므로 빠른 모델 (측정: 3.5-flash-lite 약 1~2초, 3.8-flash 약 60초)
