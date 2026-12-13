@@ -11,6 +11,8 @@ import com.applegend.seokkeobom.idea.IdeaRepository;
 import com.applegend.seokkeobom.result.Result;
 import com.applegend.seokkeobom.result.ResultRepository;
 import com.applegend.seokkeobom.session.IdeaSession;
+import com.applegend.seokkeobom.session.MemberRole;
+import com.applegend.seokkeobom.session.SessionDtos.MemberBrief;
 import com.applegend.seokkeobom.session.SessionService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -48,7 +50,8 @@ public class HistoryService {
 
     public record HistoryItem(ItemType type, Long id, Long sessionId, String sessionName, boolean teamSession,
                               String title, String summary, List<String> words, Long categoryId, String categoryName,
-                              Instant at, GenerationStatus status, Long resultId, boolean canDelete) {}
+                              Instant at, GenerationStatus status, Long resultId, boolean canDelete,
+                              List<MemberBrief> members) {}
 
     public record HistoryPage(List<HistoryItem> items, String nextCursor) {}
 
@@ -71,10 +74,15 @@ public class HistoryService {
         rs.forEach(r -> touchedSessions.add(r.getSessionId()));
         is.forEach(i -> touchedSessions.add(i.getSessionId()));
         Map<Long, IdeaSession> sessionMap = sessions.findAll(touchedSessions);
+        // 히스토리에서도 그 세션에 누가 함께 있었는지 보이게 참여자를 한 번에 불러온다
+        Map<Long, List<MemberBrief>> membersBySession = sessions.membersOf(touchedSessions);
         Map<Long, Boolean> team = new HashMap<>();
-        touchedSessions.forEach(id -> team.put(id, sessions.memberCount(id) > 1));
         Map<Long, Boolean> owner = new HashMap<>();
-        touchedSessions.forEach(id -> owner.put(id, sessions.isOwner(id, userId)));
+        for (Long id : touchedSessions) {
+            List<MemberBrief> ms = membersBySession.getOrDefault(id, List.of());
+            team.put(id, ms.size() > 1);
+            owner.put(id, ms.stream().anyMatch(m -> m.userId().equals(userId) && m.role() == MemberRole.OWNER));
+        }
         Map<Long, Draw> drawMap = draws.findAllById(is.stream().map(Idea::getDrawId).toList()).stream()
                 .collect(Collectors.toMap(Draw::getId, Function.identity()));
         Map<Long, Long> resultByIdea = new HashMap<>();
@@ -87,14 +95,15 @@ public class HistoryService {
             merged.add(new HistoryItem(ItemType.RESULT, r.getId(), r.getSessionId(), sessionName(sessionMap, r.getSessionId()),
                     team.getOrDefault(r.getSessionId(), false), r.getTitle(), null, r.getWords(), r.getCategoryId(),
                     r.getCategoryName(), r.getCreatedAt(), r.getStatus(), r.getId(),
-                    owner.getOrDefault(r.getSessionId(), false)));
+                    owner.getOrDefault(r.getSessionId(), false), membersBySession.getOrDefault(r.getSessionId(), List.of())));
         }
         for (Idea i : is) {
             Draw d = drawMap.get(i.getDrawId());
             merged.add(new HistoryItem(ItemType.IDEA, i.getId(), i.getSessionId(), sessionName(sessionMap, i.getSessionId()),
                     team.getOrDefault(i.getSessionId(), false), i.getTitle(), i.getSummary(),
                     d == null ? List.of() : d.getWords(), i.getCategoryId(), categoryNames.getOrDefault(i.getCategoryId(), ""),
-                    i.getBookmarkedAt(), i.getStatus(), resultByIdea.get(i.getId()), false));
+                    i.getBookmarkedAt(), i.getStatus(), resultByIdea.get(i.getId()), false,
+                    membersBySession.getOrDefault(i.getSessionId(), List.of())));
         }
         merged.sort(Comparator.comparing(HistoryItem::at).reversed());
 

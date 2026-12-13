@@ -16,6 +16,8 @@ public final class SessionDtos {
     public record MemberDto(Long userId, String name, MemberRole role, Instant joinedAt, boolean online) {}
     public record SessionInfo(Long sessionId, String name, String teamCode, SessionStatus status,
                               List<MemberDto> members, MemberRole myRole, Instant lastActivityAt) {}
+    /** 히스토리 등에서 보여 주는 참여자 요약 (들어온 순서) */
+    public record MemberBrief(Long userId, String name, MemberRole role) {}
     public record CloseResponse(Instant closedAt) {}
     public record LeaveResponse(boolean success) {}
 }

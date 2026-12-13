@@ -185,6 +185,20 @@ public class SessionService {
         return members.countBySessionId(sessionId);
     }
 
+    /** 여러 세션의 참여자를 한 번에 (세션 ID → 들어온 순서의 참여자). 지금 명단 기준이라 나가기를 누른 사람은 빠진다 */
+    public Map<Long, List<MemberBrief>> membersOf(Collection<Long> sessionIds) {
+        if (sessionIds.isEmpty()) return Map.of();
+        List<SessionMember> list = members.findBySessionIdInOrderByJoinedAtAsc(sessionIds);
+        Map<Long, String> names = users.findAllById(list.stream().map(SessionMember::getUserId).distinct().toList()).stream()
+                .collect(Collectors.toMap(User::getId, User::getName));
+        Map<Long, List<MemberBrief>> bySession = new HashMap<>();
+        for (SessionMember m : list) {
+            bySession.computeIfAbsent(m.getSessionId(), k -> new ArrayList<>())
+                    .add(new MemberBrief(m.getUserId(), names.getOrDefault(m.getUserId(), "알 수 없음"), m.getRole()));
+        }
+        return bySession;
+    }
+
     /** 협업(팀 코드)은 로그인이 필요하므로 게스트에게는 팀 코드를 주지 않는다. 로그인하면 같은 세션의 코드가 보인다. */
     private String teamCodeFor(IdeaSession session, Long userId) {
         return accounts.isGuest(userId) ? null : session.getTeamCode();

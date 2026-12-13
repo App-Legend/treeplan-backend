@@ -12,6 +12,7 @@ public interface SessionMemberRepository extends JpaRepository<SessionMember, Lo
     boolean existsBySessionIdAndUserId(Long sessionId, Long userId);
     List<SessionMember> findBySessionIdOrderByJoinedAtAsc(Long sessionId);
     long countBySessionId(Long sessionId);
+    List<SessionMember> findBySessionIdInOrderByJoinedAtAsc(java.util.Collection<Long> sessionIds);
 
     @Query("select m.sessionId from SessionMember m where m.userId = :userId")
     List<Long> findSessionIdsByUserId(@Param("userId") Long userId);
