@@ -63,6 +63,22 @@ jobs:
       - name: Test size summary
         if: always()
         run: python3 .github/scripts/test-size-summary.py >> "$GITHUB_STEP_SUMMARY"
+      # 커버리지(JaCoCo): 세 크기를 합쳐 리포트를 만들고, 전체 라인·분기 비율을 Summary 에 남긴다
+      - name: Coverage report
+        if: always()
+        run: |
+          ./gradlew jacocoTestReport --console=plain
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('build/reports/jacoco/test/jacocoTestReport.xml').getroot()
+          c = {x.get('type'): (int(x.get('covered')), int(x.get('missed'))) for x in root.findall('counter')}
+          def pct(k):
+              cv, ms = c[k]
+              return f"{cv / (cv + ms) * 100:.1f}% ({cv}/{cv + ms})"
+          print("### Coverage (JaCoCo)\n")
+          print("| 라인 | 분기 |\n|---|---|")
+          print(f"| {pct('LINE')} | {pct('BRANCH')} |")
+          PY
       # 성공·실패와 상관없이 테스트·ktlint 결과를 Actions 실행 화면의 Artifacts 에 남긴다
       - name: Upload test reports
         if: always()
@@ -73,6 +89,7 @@ jobs:
             build/reports/tests/
             build/test-results/
             build/reports/ktlint/
+            build/reports/jacoco/
           if-no-files-found: ignore
           retention-days: 14
 
