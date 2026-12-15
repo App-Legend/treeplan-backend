@@ -42,6 +42,12 @@ public class ResultController {
         return resultService.presence(id, CurrentUser.id());
     }
 
+    /** 지금 이 분야 단어 트리를 보고 있는 팀원과 가리키는 단어. 트리를 처음 열 때 한 번 받는다. */
+    @GetMapping("/sessions/{sessionId}/categories/{categoryId}/presence")
+    public java.util.List<WordPresenceInfo> wordPresence(@PathVariable Long sessionId, @PathVariable Long categoryId) {
+        return resultService.wordPresence(sessionId, categoryId, CurrentUser.id());
+    }
+
     @PostMapping("/results/{id}/regenerate")
     public ResultResponse regenerate(@PathVariable Long id, @RequestBody(required = false) RegenerateRequest req) {
         return resultService.regenerate(id, CurrentUser.id(), req == null ? null : req.feedback());

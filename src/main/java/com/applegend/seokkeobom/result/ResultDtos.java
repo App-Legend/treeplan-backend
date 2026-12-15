@@ -32,6 +32,9 @@ public final class ResultDtos {
     /** 누가 어떤 항목을 보거나 고치는 중인지 (참여자 커서 표시용) */
     public record PresenceInfo(Long userId, String name, Long resultId, String itemKey, String state, Integer cursor,
                                String expiresAt) {}
+    /** 단어 트리에서 팀원이 보고 있는 분야·단어 (wordId 가 없으면 트리만 보는 중) */
+    public record WordPresenceInfo(Long userId, String name, Long categoryId, Long wordId, String word, String state,
+                                   String expiresAt) {}
     public record RegenerateRequest(String feedback) {}
     public record DeleteResponse(boolean success) {}
 }

@@ -195,6 +195,12 @@ public class ResultService {
         return presence.active(resultId, Instant.now());
     }
 
+    /** 이 세션에서 지금 그 분야 단어 트리를 보고 있는 참여자 (30초 안에 다시 알려 온 사람만) */
+    public List<WordPresenceInfo> wordPresence(Long sessionId, Long categoryId, Long userId) {
+        sessions.requireMember(sessionId, userId);
+        return presence.activeWords(sessionId, categoryId, Instant.now());
+    }
+
     /** POST /results/{id}/regenerate — 세부안 보완. 실패해도 기존 본문은 보존한다. */
     public ResultResponse regenerate(Long resultId, Long userId, String feedback) {
         Result result = requireVisible(resultId, userId);
