@@ -74,6 +74,9 @@ public class WordNode {
 
     public boolean isRoot() { return depth == ROOT_DEPTH; }
 
+    /** 사용자 카테고리의 하위 카테고리(뿌리) 이름을 바꾼다 */
+    public void rename(String text) { this.text = text; }
+
     /** 고정 단어를 남기는 초기화: 뿌리 바로 아래(상위 노드)로 올리고, 뻗기 횟수 계산에서 빠지게 한다 */
     public void promoteUnderRoot() {
         this.parentId = this.rootId;

@@ -17,11 +17,14 @@ import java.util.Set;
  * 결과에는 '[예시 모드]' 표시가 붙어 실제 AI 결과로 오해하지 않게 한다.
  */
 public class MockAiClient implements AiClient {
+    public static final String MODE = "mock";
     private static final String TAG = "[예시 모드] ";
+    private static final List<String> GENERIC_WORDS = List.of("연결고리", "반전", "일상 속 장면", "경계", "리듬", "온도",
+            "거리", "흔적", "변주", "교차점", "작은 습관", "낯선 시선");
 
     @Override
     public String mode() {
-        return "mock";
+        return MODE;
     }
 
     @Override
@@ -52,6 +55,12 @@ public class MockAiClient implements AiClient {
         for (TemplateItem item : ctx.items()) {
             body.put(item.key(), sample(ctx.categorySlug(), item.key(), a, b, c, ctx));
         }
+        body.put(WORD_REASON_PREFIX + 0, TAG + "'" + a + "'은(는) 아이디어의 핵심 소재로 중심을 잡습니다.");
+        body.put(WORD_REASON_PREFIX + 1, TAG + "'" + b + "'은(는) 방식과 성격을 정해 '" + a + "'에 새로운 쓰임을 줍니다.");
+        body.put(WORD_REASON_PREFIX + 2, TAG + "'" + c + "'은(는) 사용 장면이 되어 앞의 두 단어가 만나는 이유를 만듭니다.");
+        body.put(QUESTIONS_KEY, "이 아이디어를 가장 먼저 써 볼 사람은 누구이고, 그 사람은 지금 어떻게 해결하고 있나요?\n"
+                + "'" + b + "' 없이도 같은 결과가 나온다면, 이 조합만의 차별점은 무엇일까요?\n"
+                + "일주일 안에 작게 시험해 본다면 무엇부터 확인하고 싶나요?");
         return body;
     }
 
@@ -62,6 +71,8 @@ public class MockAiClient implements AiClient {
         taken.addAll(ctx.path());
         List<String> words = new ArrayList<>();
         List<String> pool = new ArrayList<>(Subcategories.sampleWords(ctx.categorySlug(), ctx.rootText()));
+        // 사용자가 만든 카테고리에는 미리 준비한 단어가 없으므로 어느 분야에나 쓸 수 있는 예시 단어를 쓴다
+        if (pool.isEmpty()) pool.addAll(GENERIC_WORDS);
         Collections.shuffle(pool); // 예시 모드도 매번 다른 순서
         for (String w : pool) {
             if (words.size() >= ctx.count()) break;
@@ -95,7 +106,7 @@ public class MockAiClient implements AiClient {
                 if (key.equals("reason")) {
                     yield "'" + a + "'은(는) 핵심 소재, '" + b + "'은(는) 방식·성격, '" + c + "'은(는) 사용 장면을 맡아 서로 비어 있는 부분을 채웁니다.";
                 }
-                yield TAG + "예시 내용";
+                yield TAG + "'" + a + "', '" + b + "', '" + c + "' 조합으로 채울 내용의 예시입니다." + fb;
             }
         };
     }

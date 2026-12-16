@@ -31,7 +31,7 @@ public class DrawService {
 
     @Transactional
     public DrawResponse draw(Long sessionId, Long userId, DrawRequest req) {
-        sessions.requireActiveMemberAndTouch(sessionId, userId);
+        Long sessionOwnerId = sessions.requireActiveMemberAndTouch(sessionId, userId).getOwnerId();
 
         List<Long> categoryIds = req.categoryIds() == null ? List.of() : req.categoryIds().stream().filter(Objects::nonNull).distinct().toList();
         if (categoryIds.isEmpty()) {
@@ -42,7 +42,7 @@ public class DrawService {
             throw ApiException.badRequest("SINGLE_CATEGORY_ONLY", "한 번에 한 카테고리의 단어만 뽑을 수 있습니다.");
         }
         Long categoryId = categoryIds.get(0);
-        catalog.requireCategory(categoryId);
+        catalog.requireUsableCategory(categoryId, userId, sessionOwnerId);
 
         // 뽑기 대상은 이 세션의 단어 트리에 뻗어 둔 단어
         List<String> pool = catalog.wordPool(categoryId, sessionId);

@@ -32,7 +32,20 @@ public class ResultController {
 
     @PatchMapping("/results/{id}")
     public ResultResponse update(@PathVariable Long id, @RequestBody UpdateRequest req) {
-        return resultService.update(id, CurrentUser.id(), req == null ? null : req.items());
+        return resultService.update(id, CurrentUser.id(), req == null ? null : req.items(),
+                req == null ? null : req.baseVersions());
+    }
+
+    /** 지금 이 결과물을 보거나 고치는 중인 참여자(커서). 실시간 알림을 놓쳤을 때 현재 상태를 한 번에 받는다. */
+    @GetMapping("/results/{id}/presence")
+    public java.util.List<PresenceInfo> presence(@PathVariable Long id) {
+        return resultService.presence(id, CurrentUser.id());
+    }
+
+    /** 지금 이 분야 단어 트리를 보고 있는 팀원과 가리키는 단어. 트리를 처음 열 때 한 번 받는다. */
+    @GetMapping("/sessions/{sessionId}/categories/{categoryId}/presence")
+    public java.util.List<WordPresenceInfo> wordPresence(@PathVariable Long sessionId, @PathVariable Long categoryId) {
+        return resultService.wordPresence(sessionId, categoryId, CurrentUser.id());
     }
 
     @PostMapping("/results/{id}/regenerate")

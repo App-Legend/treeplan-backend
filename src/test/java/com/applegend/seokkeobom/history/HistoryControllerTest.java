@@ -45,6 +45,37 @@ class HistoryControllerTest extends ApiTestSupport {
     }
 
     @Test
+    void showsWhoWasInTheTeamSession() throws Exception {
+        Drawn d = drawn();
+        String mate = signup();
+        join(mate, d.teamCode());
+        long ideaId = idea(d.token(), d.drawId()).get("ideaId").asLong();
+        result(d.token(), ideaId);
+
+        // 팀원이 봐도 방장이 봐도 같은 참여자 목록 (들어온 순서, 방장 표시)
+        for (String viewer : new String[] {d.token(), mate}) {
+            JsonNode item = json(perform(get("/history"), viewer, null, 200)).get("items").get(0);
+            assertThat(item.get("teamSession").asBoolean()).isTrue();
+            JsonNode members = item.get("members");
+            assertThat(members).hasSize(2);
+            assertThat(members.get(0).get("role").asText()).isEqualTo("OWNER");
+            assertThat(members.get(1).get("role").asText()).isEqualTo("MEMBER");
+            assertThat(members.get(0).get("name").asText()).isEqualTo("사용자");
+            assertThat(members.get(0).has("userId")).isTrue();
+        }
+    }
+
+    @Test
+    void soloSessionListsOnlyMe() throws Exception {
+        Drawn d = drawn();
+        result(d.token(), idea(d.token(), d.drawId()).get("ideaId").asLong());
+        JsonNode item = json(perform(get("/history"), d.token(), null, 200)).get("items").get(0);
+        assertThat(item.get("teamSession").asBoolean()).isFalse();
+        assertThat(item.get("members")).hasSize(1);
+        assertThat(item.get("members").get(0).get("role").asText()).isEqualTo("OWNER");
+    }
+
+    @Test
     void filtersByQueryAndCategory() throws Exception {
         Drawn d = drawn();
         result(d.token(), idea(d.token(), d.drawId()).get("ideaId").asLong());

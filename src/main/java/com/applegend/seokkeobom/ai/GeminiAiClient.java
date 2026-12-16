@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Gemini generateContent REST 호출. API 키는 서버 환경변수에만 있고 브라우저로 나가지 않는다.
+ * Gemini generateContent REST 호출. 키는 서버 환경변수 또는 요청 헤더(RoutingAiClient)로 받으며 응답·로그에 싣지 않는다.
  * 아이디어·결과물은 품질 우선 모델(model), 단어 트리 가지 뻗기는 응답이 빠른 모델(wordModel)을 쓴다.
  * 503(사용량 많음)·500·응답 형식 오류는 잠시 뒤 같은 모델로 다시 시도한다.
  * 시간 초과·429(할당량)·404이거나 재시도도 실패하면 대체 모델들(fallbackModels)을 순서대로 시도한다. (위험 3)
@@ -97,6 +97,18 @@ public class GeminiAiClient implements AiClient {
             // 대부분 비어 있으면 실패로 본다. 한 항목 정도 빠진 경우는 '보완 요청'으로 채우게 둔다.
             throw new AiException("AI 응답이 양식을 충분히 채우지 못했습니다. 다시 시도해 주세요.");
         }
+        // 단어별 연결 이유와 개선 질문은 덧붙임이라 비어 있어도 실패로 보지 않는다
+        JsonNode reasons = json.path("wordReasons");
+        for (int i = 0; i < 3 && i < reasons.size(); i++) {
+            String reason = reasons.get(i).asText("").strip();
+            if (!reason.isEmpty()) body.put(WORD_REASON_PREFIX + i, trim(reason, 300));
+        }
+        List<String> questions = new ArrayList<>();
+        json.path("improvementQuestions").forEach(q -> {
+            String question = q.asText("").strip();
+            if (!question.isEmpty() && questions.size() < 3) questions.add(trim(question, 200));
+        });
+        if (!questions.isEmpty()) body.put(QUESTIONS_KEY, String.join("\n", questions));
         return body;
     }
 
@@ -112,6 +124,42 @@ public class GeminiAiClient implements AiClient {
             throw new AiException("AI가 새 단어를 만들지 못했어요. 다시 시도해 주세요.");
         }
         return words;
+    }
+
+    /**
+     * 키 확인: 단어 모델의 정보만 조회한다 (글을 만들지 않으므로 토큰을 쓰지 않는다).
+     * 키가 틀리거나 권한이 없으면 AiKeyException, 그 밖의 실패는 '확인하지 못함'(AiException).
+     */
+    @Override
+    public void verifyKey() {
+        try {
+            wordClient.get().uri("/models/{model}", wordModel).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            int status = e.getStatusCode().value();
+            String errorBody = e.getResponseBodyAsString();
+            log.warn("Gemini key check {} HTTP {}: {}", wordModel, status, trim(errorBody, 300));
+            if (isKeyProblem(status, errorBody)) {
+                throw new AiKeyException(KEY_REJECTED, e);
+            }
+            if (status == 429) {
+                throw new AiException("AI 사용량이 많아 지금은 키를 확인하지 못했어요. 1분쯤 뒤 다시 시도해 주세요.", e);
+            }
+            if (status == 404) {
+                throw new AiException("설정된 AI 모델을 쓸 수 없어 키를 확인하지 못했어요. 관리자에게 알려 주세요.", e);
+            }
+            throw new AiException(KEY_CHECK_FAILED, e);
+        } catch (RestClientException e) {
+            log.warn("Gemini key check {} failed: {}", wordModel, e.getMostSpecificCause().toString());
+            throw new AiException(KEY_CHECK_FAILED, e);
+        }
+    }
+
+    static final String KEY_REJECTED = "Gemini 키를 사용할 수 없어요. 키가 올바른지, 사용 권한이 있는지 확인해 주세요.";
+    static final String KEY_CHECK_FAILED = "AI 서비스에 연결하지 못해 키를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.";
+
+    /** 키가 틀렸거나 쓸 수 없는 경우: 다시 시도하거나 대체 모델로 넘어가도 소용없다. */
+    private static boolean isKeyProblem(int status, String errorBody) {
+        return status == 401 || status == 403 || (status == 400 && errorBody.contains("API_KEY_INVALID"));
     }
 
     /** 같은 모델로 재시도한 뒤, 필요하면 대체 모델로 넘어간다. */
@@ -161,7 +209,11 @@ public class GeminiAiClient implements AiClient {
             throw new BusyException("AI 응답이 늦어지고 있습니다. 같은 조합으로 다시 시도해 주세요.", false, e);
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
-            log.warn("Gemini {} HTTP {}: {}", m, status, trim(e.getResponseBodyAsString(), 300));
+            String errorBody = e.getResponseBodyAsString();
+            log.warn("Gemini {} HTTP {}: {}", m, status, trim(errorBody, 300));
+            if (isKeyProblem(status, errorBody)) {
+                throw new AiKeyException(KEY_REJECTED, e);
+            }
             if (status == 503 || status == 500) {
                 throw new BusyException("지금 AI 사용량이 많아 응답하지 못했어요. 잠시 후 다시 시도해 주세요.", true, e);
             }

@@ -1,7 +1,7 @@
 package com.applegend.seokkeobom.db;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
+import com.applegend.seokkeobom.testsize.MediumTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Medium: test 프로필 없이 배포 서버와 같은 방식(DB_HOST 환경변수)으로 앱을 띄우고,
  * 실제로 그 DB(메모리 H2, MySQL 모드)에 연결됐는지 확인한다.
  */
-@Tag("medium")
+@MediumTest
 @DisplayName("[Medium] DB_HOST 로 앱 연결")
 @SpringBootTest(properties = {
     "DB_HOST=jdbc:h2:mem:dbhost;MODE=MySQL;DB_CLOSE_DELAY=-1",

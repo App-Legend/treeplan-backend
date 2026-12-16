@@ -2,6 +2,8 @@ package com.applegend.seokkeobom.category;
 
 import com.applegend.seokkeobom.ai.AiClient;
 import com.applegend.seokkeobom.ai.AiException;
+import com.applegend.seokkeobom.ai.AiKeyException;
+import com.applegend.seokkeobom.ai.AiKeyRequiredException;
 import com.applegend.seokkeobom.ai.WordContext;
 import com.applegend.seokkeobom.common.ApiException;
 import com.applegend.seokkeobom.session.SessionEventPublisher;
@@ -33,36 +35,41 @@ public class WordTreeService {
     private final SessionService sessions;
     private final SessionEventPublisher events;
     private final AiClient ai;
+    private final PinService pins;
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
 
     public WordTreeService(CatalogService catalog, WordNodeRepository wordNodes, SessionService sessions,
-                           SessionEventPublisher events, AiClient ai) {
+                           SessionEventPublisher events, AiClient ai, PinService pins) {
         this.catalog = catalog;
         this.wordNodes = wordNodes;
         this.sessions = sessions;
         this.events = events;
         this.ai = ai;
+        this.pins = pins;
     }
 
     public record ExpandRequest(Long sessionId, Integer count) {}
     public record ExpandResponse(Long parentId, Long rootId, List<CatalogService.WordDto> words,
                                  int rootWordCount, int expandCount, int remaining, String aiMode) {}
 
-    public record ResetResponse(Long categoryId, int deleted, List<String> kept) {}
+    /** pinned: 초기화 뒤 남은 팀 공용 고정 목록 (남긴 단어 중 고정돼 있던 것) */
+    public record ResetResponse(Long categoryId, int deleted, List<String> kept, List<String> pinned) {}
 
     /** 트리 초기화: 이 세션에서 이 분야에 뻗은 단어를 모두 지워 뻗기 횟수도 0으로 돌린다. 팀원에게 알린다. */
     /**
      * keepWords가 있으면 그 단어(고정한 단어)는 남겨 각자의 하위 카테고리 바로 아래로 올리고, 나머지만 지운다.
-     * 비어 있으면 이 분야의 단어를 모두 지운다.
+     * keepPinned 가 true 면 팀이 함께 고정한 단어(서버에 저장된 고정 목록)도 남긴다.
+     * 비어 있으면 이 분야의 단어를 모두 지운다. 지워진 단어의 고정은 함께 풀린다.
      */
-    public ResetResponse reset(Long sessionId, Long categoryId, Long userId, List<String> keepWords) {
-        sessions.requireActiveMemberAndTouch(sessionId, userId);
-        catalog.requireCategory(categoryId);
+    public ResetResponse reset(Long sessionId, Long categoryId, Long userId, List<String> keepWords, boolean keepPinned) {
+        Long sessionOwnerId = sessions.requireActiveMemberAndTouch(sessionId, userId).getOwnerId();
+        catalog.requireUsableCategory(categoryId, userId, sessionOwnerId);
         // 단어를 만드는 중에 지우면 그 요청이 끝난 뒤 단어가 다시 생기므로 막는다
         if (inFlight.stream().anyMatch(k -> k.startsWith(sessionId + ":"))) {
             throw ApiException.conflict("ALREADY_EXPANDING", "단어를 만들고 있어요. 끝난 뒤 다시 초기화해 주세요.");
         }
         Set<String> keepTexts = new HashSet<>(keepWords == null ? List.of() : keepWords);
+        if (keepPinned) keepTexts.addAll(pins.pinned(sessionId, categoryId));
         List<WordNode> kept = new ArrayList<>();
         if (!keepTexts.isEmpty()) {
             for (WordNode w : wordNodes.findByCategoryIdAndSessionIdOrderByIdAsc(categoryId, sessionId)) {
@@ -76,14 +83,16 @@ public class WordTreeService {
                 ? wordNodes.deleteSessionWords(categoryId, sessionId)
                 : wordNodes.deleteSessionWordsExcept(categoryId, sessionId, kept.stream().map(WordNode::getId).toList());
         List<String> keptTexts = kept.stream().map(WordNode::getText).toList();
+        List<String> pinned = pins.keepOnly(sessionId, categoryId, keptTexts);
         events.publish(sessionId, SessionEventPublisher.TREE_RESET,
-                Map.of("categoryId", categoryId, "byUserId", userId, "kept", keptTexts));
-        return new ResetResponse(categoryId, deleted, keptTexts);
+                Map.of("categoryId", categoryId, "byUserId", userId, "kept", keptTexts, "pinned", pinned));
+        return new ResetResponse(categoryId, deleted, keptTexts, pinned);
     }
 
     public CatalogService.WordTreeDto tree(Long categoryId, Long sessionId, Long userId) {
-        if (sessionId != null) sessions.requireMember(sessionId, userId);
-        return catalog.wordTree(categoryId, sessionId);
+        Long sessionOwnerId = sessionId == null ? null : sessions.requireMember(sessionId, userId).getOwnerId();
+        catalog.requireUsableCategory(categoryId, userId, sessionOwnerId);
+        return catalog.wordTree(categoryId, sessionId, pins.pinned(sessionId, categoryId));
     }
 
     public ExpandResponse expand(Long nodeId, Long userId, ExpandRequest req) {
@@ -95,8 +104,8 @@ public class WordTreeService {
         if (node.getSessionId() != null && !node.getSessionId().equals(sessionId)) {
             throw ApiException.notFound("WORD_NOT_FOUND", "이 세션의 단어가 아닙니다. 트리를 새로고침해 주세요.");
         }
-        sessions.requireActiveMemberAndTouch(sessionId, userId);
-        Category category = catalog.requireCategory(node.getCategoryId());
+        Long sessionOwnerId = sessions.requireActiveMemberAndTouch(sessionId, userId).getOwnerId();
+        Category category = catalog.requireUsableCategory(node.getCategoryId(), userId, sessionOwnerId);
         WordNode root = node.isRoot() ? node : catalog.requireNode(node.getRootId());
 
         String lockKey = sessionId + ":" + root.getId();
@@ -126,6 +135,10 @@ public class WordTreeService {
             List<String> generated;
             try {
                 generated = ai.generateWords(ctx);
+            } catch (AiKeyRequiredException e) {
+                throw ApiException.badRequest("AI_KEY_REQUIRED", e.getMessage());
+            } catch (AiKeyException e) {
+                throw ApiException.badRequest("INVALID_AI_KEY", e.getMessage());
             } catch (AiException e) {
                 throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_FAILED", e.getMessage());
             }

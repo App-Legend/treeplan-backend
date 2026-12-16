@@ -1,5 +1,7 @@
 package com.applegend.seokkeobom;
 
+import com.applegend.seokkeobom.testsize.MediumTest;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@MediumTest
 public abstract class ApiTestSupport {
     protected static final String PASSWORD = "abcd1234";
 

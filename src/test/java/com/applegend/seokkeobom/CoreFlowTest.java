@@ -1,5 +1,7 @@
 package com.applegend.seokkeobom;
 
+import com.applegend.seokkeobom.testsize.MediumTest;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@MediumTest
 class CoreFlowTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;

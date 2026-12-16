@@ -103,6 +103,18 @@ public class ExportService {
             sb.append(String.format("%02d. %s%n", n++, i.label()));
             sb.append(i.content()).append("\n\n");
         }
+        List<ResultDtos.WordReason> reasons = resultService.wordReasonsOf(r);
+        if (!reasons.isEmpty()) {
+            sb.append("단어별 연결 이유\n");
+            for (ResultDtos.WordReason w : reasons) sb.append("- ").append(w.word()).append(": ").append(w.reason()).append('\n');
+            sb.append('\n');
+        }
+        List<String> questions = resultService.improvementQuestionsOf(r);
+        if (!questions.isEmpty()) {
+            sb.append("더 생각해 볼 질문\n");
+            for (String q : questions) sb.append("- ").append(q).append('\n');
+            sb.append('\n');
+        }
         sb.append("※ ").append(DRAFT_NOTICE).append('\n');
         return sb.toString();
     }
@@ -115,6 +127,18 @@ public class ExportService {
         sb.append("- **생성 일시**: ").append(DATE.format(r.getCreatedAt())).append("\n\n");
         for (ResultItem i : items) {
             sb.append("## ").append(i.label()).append("\n\n").append(i.content()).append("\n\n");
+        }
+        List<ResultDtos.WordReason> reasons = resultService.wordReasonsOf(r);
+        if (!reasons.isEmpty()) {
+            sb.append("## 단어별 연결 이유\n\n");
+            for (ResultDtos.WordReason w : reasons) sb.append("- **").append(w.word()).append("**: ").append(w.reason()).append('\n');
+            sb.append('\n');
+        }
+        List<String> questions = resultService.improvementQuestionsOf(r);
+        if (!questions.isEmpty()) {
+            sb.append("## 더 생각해 볼 질문\n\n");
+            for (String q : questions) sb.append("- ").append(q).append('\n');
+            sb.append('\n');
         }
         sb.append("> ").append(DRAFT_NOTICE).append('\n');
         return sb.toString();
@@ -147,6 +171,9 @@ public class ExportService {
                 p.setLeading(16);
                 doc.add(p);
             }
+            addPdfList(doc, "단어별 연결 이유", resultService.wordReasonsOf(r).stream()
+                    .map(w -> w.word() + ": " + w.reason()).toList(), heading, body);
+            addPdfList(doc, "더 생각해 볼 질문", resultService.improvementQuestionsOf(r), heading, body);
             Paragraph notice = new Paragraph(DRAFT_NOTICE, muted);
             notice.setSpacingBefore(20);
             doc.add(notice);
@@ -157,6 +184,19 @@ public class ExportService {
             if (doc.isOpen()) doc.close();
         }
         return out.toByteArray();
+    }
+
+    private static void addPdfList(Document doc, String title, List<String> lines, Font heading, Font body) throws Exception {
+        if (lines.isEmpty()) return;
+        Paragraph h = new Paragraph(title, heading);
+        h.setSpacingBefore(14);
+        h.setSpacingAfter(4);
+        doc.add(h);
+        for (String line : lines) {
+            Paragraph p = new Paragraph("• " + line, body);
+            p.setLeading(16);
+            doc.add(p);
+        }
     }
 
     private BaseFont loadKoreanFont() {

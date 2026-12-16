@@ -5,7 +5,20 @@ on:
     branches: [dev]
   pull_request:
     branches: [dev]
+  # 수동 실행(Actions → Run workflow) 또는 프론트 CI 가 API 로 깨울 때. 프론트 main 에 머지되면 프론트 CI 가
+  # POST /repos/App-Legend/treeplan-backend/actions/workflows/dev-registry.yml/dispatches
+  # {"ref":"dev","inputs":{"frontend_ref":"<프론트 커밋>","reason":"frontend main <커밋>"}} 로 부른다.
+  # 그 토큰(프론트 레포 시크릿 BACKEND_DISPATCH_TOKEN)은 이 레포의 Actions 쓰기 권한만 있으면 된다.
   workflow_dispatch:
+    inputs:
+      frontend_ref:
+        description: '이미지에 넣을 프론트 커밋·브랜치 (비우면 main)'
+        required: false
+        default: 'main'
+      reason:
+        description: '실행 이유 (배포 요약에 표시)'
+        required: false
+        default: '수동 실행'
 
 permissions:
   contents: read
@@ -44,7 +57,12 @@ jobs:
           java-version: '17'
           distribution: temurin
       - run: chmod +x ./gradlew
-      - run: ./gradlew ktlintCheck test --console=plain
+      # 크기별로 따로 돌려 리포트도 크기별로 남긴다. --continue: 한 크기가 실패해도 나머지 크기는 끝까지 돈다
+      - run: ./gradlew ktlintCheck testSmall testMedium testLarge --continue --console=plain
+      # 크기별 결과 표를 실행 화면 요약(Summary)에 남긴다
+      - name: Test size summary
+        if: always()
+        run: python3 .github/scripts/test-size-summary.py >> "$GITHUB_STEP_SUMMARY"
       # 성공·실패와 상관없이 테스트·ktlint 결과를 Actions 실행 화면의 Artifacts 에 남긴다
       - name: Upload test reports
         if: always()
@@ -52,8 +70,8 @@ jobs:
         with:
           name: dev-test-reports
           path: |
-            build/reports/tests/test/
-            build/test-results/test/
+            build/reports/tests/
+            build/test-results/
             build/reports/ktlint/
           if-no-files-found: ignore
           retention-days: 14
@@ -86,13 +104,42 @@ jobs:
           test -n "$REGISTRY_USER"
           test -n "$REGISTRY_PASSWORD"
           echo "CONTAINER_IMAGE=${REGISTRY_HOST}/${REGISTRY_NAMESPACE}/idea-support-server:dev-${GITHUB_SHA}" >> "$GITHUB_ENV"
+      # 화면(프론트)도 같은 이미지에 넣는다: 프론트 main 을 /team2/ 기준으로 빌드해 jib 가 /app/web 으로 복사할 폴더에 둔다
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+        with:
+          repository: App-Legend/treeplan-frontend
+          # 프론트 CI 가 깨웠으면 그 커밋을, 아니면(push·빈 입력) main 을 넣는다
+          ref: ${{ inputs.frontend_ref || 'main' }}
+          path: frontend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend and put it in the image
+        shell: bash
+        working-directory: frontend
+        env:
+          VITE_BASE: /${{ vars.DEV_REGISTRY_NAMESPACE || 'team2' }}/
+          VITE_API_BASE: /${{ vars.DEV_REGISTRY_NAMESPACE || 'team2' }}/api
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          mkdir -p "$GITHUB_WORKSPACE/src/main/jib/app/web"
+          cp -R dist/. "$GITHUB_WORKSPACE/src/main/jib/app/web/"
+          echo "FRONTEND_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - run: chmod +x ./gradlew
       - name: Build and push dev image
         run: ./gradlew jib -PprojectDataImageTargetEnv=dev -Djib.to.tags=latest --console=plain
       - name: Show image location
         shell: bash
+        env:
+          # 입력값은 셸에 직접 넣지 않고 환경변수로 넘긴다
+          RUN_REASON: ${{ inputs.reason || github.event_name }}
         run: |
-          printf '### Dev image\n\nLatest: `%s/%s/idea-support-server:latest`\n\nCommit: `%s`\n' "$REGISTRY_HOST" "$REGISTRY_NAMESPACE" "$CONTAINER_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Dev image\n\nLatest: `%s/%s/idea-support-server:latest`\n\nCommit: `%s`\n\nFrontend commit: `%s`\n\nTrigger: `%s` (%s)\n' "$REGISTRY_HOST" "$REGISTRY_NAMESPACE" "$CONTAINER_IMAGE" "$FRONTEND_SHA" "$GITHUB_EVENT_NAME" "$RUN_REASON" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy team app and check health
         env:
           DEPLOY_URL: ${{ vars.DEV_DEPLOY_URL }}
@@ -156,12 +203,30 @@ jobs:
             health_ok=true
           fi
 
+          # 화면도 같은 주소(/team2/)에서 열리는지 확인한다
+          site_url="https://daelim.minq.live/$prefix/"
+          site_code=$(curl --silent --show-error --max-time 30 \
+            --output deploy-logs/site.html --write-out '%{http_code}' \
+            "$site_url" 2>deploy-logs/site-curl.err)
+          site_exit=$?
+          log "[$(date -u +%FT%TZ)] 화면 확인: HTTP $site_code (curl exit $site_exit)"
+          summary "" "#### 화면 확인" "- URL: $site_url" "- HTTP: \`$site_code\` (curl exit $site_exit)"
+
+          site_ok=false
+          if [[ $site_exit -eq 0 && "$site_code" == 200 ]] && grep -qi '<html' deploy-logs/site.html; then
+            site_ok=true
+          fi
+
           if [[ "$deploy_ok" != true ]]; then
             log "::error::배포 실패 (HTTP $deploy_code). 위 응답 본문과 deploy-logs 아티팩트를 확인하세요."
             exit 1
           fi
           if [[ "$health_ok" != true ]]; then
             log "::error::헬스체크 실패 (HTTP $health_code). $health_url 이 status=ok, database=up 을 돌려줘야 한다."
+            exit 1
+          fi
+          if [[ "$site_ok" != true ]]; then
+            log "::error::화면 확인 실패 (HTTP $site_code). $site_url 이 200과 HTML 을 돌려줘야 한다."
             exit 1
           fi
           jq -r '"- Result: " + .status + "\n- Digest: `" + (.image // "") + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
