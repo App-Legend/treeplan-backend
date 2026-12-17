@@ -159,6 +159,12 @@ jobs:
           export APP_FRONTEND_REVISION="$FRONTEND_SHA"
           ./gradlew jib -PprojectDataImageTargetEnv=prod -Djib.to.tags=main --console=plain
           echo "CONTAINER_IMAGE=$CONTAINER_IMAGE" >> "$GITHUB_ENV"
+          # 수업 배포 서버(_cd)는 `:dev-<커밋40자>` 태그 또는 `@sha256:<지문>` 주소만 받는다.
+          # `:main-<커밋>` 태그는 HTTP 400 "Invalid image or revision" 으로 거절된다.
+          # 그래서 방금 올린 이미지를 태그 대신 Jib 가 남긴 지문(digest)으로 지정해 배포를 요청한다.
+          digest=$(tr -d '[:space:]' < build/jib-image.digest)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::이미지 지문 형식이 아니다: $digest"; exit 1; }
+          echo "DEPLOY_IMAGE=${IMAGE_NAME}@${digest}" >> "$GITHUB_ENV"
 
       - name: Show image location
         shell: bash
@@ -166,7 +172,7 @@ jobs:
           # 입력값은 셸에 직접 넣지 않고 환경변수로 넘긴다
           RUN_REASON: ${{ inputs.reason || github.event_name }}
         run: |
-          printf '### main image\n\nImage: `%s` (tag `main`)\n\nBackend commit: `%s`\n\nFrontend commit: `%s`\n\nTrigger: `%s` (%s)\n' "$CONTAINER_IMAGE" "$GITHUB_SHA" "$FRONTEND_SHA" "$GITHUB_EVENT_NAME" "$RUN_REASON" >> "$GITHUB_STEP_SUMMARY"
+          printf '### main image\n\nImage: `%s` (tag `main`)\n\nDeploy image: `%s`\n\nBackend commit: `%s`\n\nFrontend commit: `%s`\n\nTrigger: `%s` (%s)\n' "$CONTAINER_IMAGE" "$DEPLOY_IMAGE" "$GITHUB_SHA" "$FRONTEND_SHA" "$GITHUB_EVENT_NAME" "$RUN_REASON" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy main to team2 and check it
         env:
@@ -186,7 +192,7 @@ jobs:
           # 우리 앱은 모든 주소가 /api 아래에 있어서 헬스체크도 /api/common/health 다
           health_url="$base_url/api/common/health"
           version_url="$base_url/api/common/version"
-          summary "### team2 deployment (main)" "" "- Image: \`$CONTAINER_IMAGE\`" "- Health: [$health_url]($health_url)" "- Version: [$version_url]($version_url)"
+          summary "### team2 deployment (main)" "" "- Image: \`$DEPLOY_IMAGE\`" "- Health: [$health_url]($health_url)" "- Version: [$version_url]($version_url)"
 
           if [[ "$DEPLOY_URL" != "https://daelim.minq.live/_cd/$REGISTRY_NAMESPACE" ]]; then
             log "::error::DEV_DEPLOY_URL 이 https://daelim.minq.live/_cd/$REGISTRY_NAMESPACE 가 아니다: $DEPLOY_URL"
@@ -197,7 +203,7 @@ jobs:
             exit 1
           fi
 
-          jq -n --arg image "$CONTAINER_IMAGE" --arg revision "$GITHUB_SHA" '{image:$image,revision:$revision}' > request.json
+          jq -n --arg image "$DEPLOY_IMAGE" --arg revision "$GITHUB_SHA" '{image:$image,revision:$revision}' > request.json
           cp request.json deploy-logs/request.json
           log "[$(date -u +%FT%TZ)] 배포 요청 → $DEPLOY_URL"
           deploy_code=$(curl --silent --show-error --max-time 1800 \
