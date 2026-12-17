@@ -153,5 +153,12 @@ jib {
     }
     container {
         ports = ['8080']
+        // 배포 워크플로가 넘긴 브랜치·커밋을 이미지에 넣는다 (/api/common/version, X-App-Branch·X-App-Revision 헤더)
+        def buildEnv = ['APP_BRANCH', 'APP_REVISION', 'APP_FRONTEND_REVISION']
+            .findAll { System.getenv(it) }
+            .collectEntries { [(it): System.getenv(it)] }
+        if (buildEnv) {
+            environment = buildEnv
+        }
     }
 }
