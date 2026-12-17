@@ -5,10 +5,11 @@ on:
     branches: [dev]
   pull_request:
     branches: [dev]
-  # 수동 실행(Actions → Run workflow) 또는 프론트 CI 가 API 로 깨울 때. 프론트 main 에 머지되면 프론트 CI 가
+  # 프론트 main 에 머지되면 프론트 CI 가
   # POST /repos/App-Legend/treeplan-backend/actions/workflows/dev-registry.yml/dispatches
   # {"ref":"dev","inputs":{"frontend_ref":"<프론트 커밋>","reason":"frontend main <커밋>"}} 로 부른다.
-  # 그 토큰(프론트 레포 시크릿 BACKEND_DISPATCH_TOKEN)은 이 레포의 Actions 쓰기 권한만 있으면 된다.
+  # team2 주소에는 이제 main 만 올라가므로, 이 호출은 아래 forward 작업이 deploy.yml(main)으로 그대로 넘긴다.
+  # 프론트 CI 가 deploy.yml 을 ref main 으로 직접 부르게 바뀌면 이 workflow_dispatch 는 지워도 된다.
   workflow_dispatch:
     inputs:
       frontend_ref:
@@ -22,14 +23,18 @@ on:
 
 permissions:
   contents: read
+  # forward 작업이 deploy.yml 을 실행한다
+  actions: write
 
 concurrency:
   group: dev-registry-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # dev 는 테스트만 한다. team2 주소 배포는 main 의 deploy.yml 이 한다.
   test:
     name: Dev Lint and Test
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -76,166 +81,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  publish:
-    name: Push dev image to Registry
-    needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+  # 프론트 CI·수동 실행으로 깨워지면 main 배포(deploy.yml)로 넘긴다 (프론트 커밋·이유도 같이)
+  forward:
+    name: Forward to main deploy
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: dev
-    env:
-      REGISTRY_HOST: ${{ vars.DEV_REGISTRY_HOST || 'docker.minq.live' }}
-      # No team number is the instructor example; students set team1 through team8.
-      REGISTRY_NAMESPACE: ${{ vars.DEV_REGISTRY_NAMESPACE || 'team2' }}
-      REGISTRY_USER: ${{ secrets.DEV_REGISTRY_USER }}
-      REGISTRY_PASSWORD: ${{ secrets.DEV_REGISTRY_PASSWORD }}
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: temurin
-      - name: Validate destination
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$REGISTRY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]+)?$ ]]
-          [[ "$REGISTRY_NAMESPACE" =~ ^team([1-8])?$ ]]
-          test -n "$REGISTRY_USER"
-          test -n "$REGISTRY_PASSWORD"
-          echo "CONTAINER_IMAGE=${REGISTRY_HOST}/${REGISTRY_NAMESPACE}/idea-support-server:dev-${GITHUB_SHA}" >> "$GITHUB_ENV"
-      # 화면(프론트)도 같은 이미지에 넣는다: 프론트 main 을 /team2/ 기준으로 빌드해 jib 가 /app/web 으로 복사할 폴더에 둔다
-      - name: Checkout frontend
-        uses: actions/checkout@v4
-        with:
-          repository: App-Legend/treeplan-frontend
-          # 프론트 CI 가 깨웠으면 그 커밋을, 아니면(push·빈 입력) main 을 넣는다
-          ref: ${{ inputs.frontend_ref || 'main' }}
-          path: frontend
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Build frontend and put it in the image
-        shell: bash
-        working-directory: frontend
+      - name: Run deploy.yml on main
         env:
-          VITE_BASE: /${{ vars.DEV_REGISTRY_NAMESPACE || 'team2' }}/
-          VITE_API_BASE: /${{ vars.DEV_REGISTRY_NAMESPACE || 'team2' }}/api
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run build
-          mkdir -p "$GITHUB_WORKSPACE/src/main/jib/app/web"
-          cp -R dist/. "$GITHUB_WORKSPACE/src/main/jib/app/web/"
-          echo "FRONTEND_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - run: chmod +x ./gradlew
-      - name: Build and push dev image
-        run: ./gradlew jib -PprojectDataImageTargetEnv=dev -Djib.to.tags=latest --console=plain
-      - name: Show image location
-        shell: bash
-        env:
+          GH_TOKEN: ${{ github.token }}
           # 입력값은 셸에 직접 넣지 않고 환경변수로 넘긴다
-          RUN_REASON: ${{ inputs.reason || github.event_name }}
+          FRONTEND_REF: ${{ inputs.frontend_ref || 'main' }}
+          RUN_REASON: ${{ inputs.reason || '수동 실행' }}
         run: |
-          printf '### Dev image\n\nLatest: `%s/%s/idea-support-server:latest`\n\nCommit: `%s`\n\nFrontend commit: `%s`\n\nTrigger: `%s` (%s)\n' "$REGISTRY_HOST" "$REGISTRY_NAMESPACE" "$CONTAINER_IMAGE" "$FRONTEND_SHA" "$GITHUB_EVENT_NAME" "$RUN_REASON" >> "$GITHUB_STEP_SUMMARY"
-      - name: Deploy team app and check health
-        env:
-          DEPLOY_URL: ${{ vars.DEV_DEPLOY_URL }}
-          DEPLOY_TOKEN: ${{ secrets.DEV_DEPLOY_TOKEN }}
-        shell: bash
-        # 실패해도 서버 응답이 남도록 응답 본문·HTTP 코드를 로그, 실행 요약, deploy-logs 아티팩트에 남긴다 (토큰은 남기지 않는다)
-        run: |
-          set -uo pipefail
-          mkdir -p deploy-logs
-          log() { echo "$*" | tee -a deploy-logs/deploy.log; }
-          summary() { printf '%s\n' "$@" >> "$GITHUB_STEP_SUMMARY"; }
-          body() { head -c 4000 "$1" 2>/dev/null; }
-
-          prefix="$REGISTRY_NAMESPACE"
-          if [[ "$prefix" == team ]]; then prefix=example; fi
-          # 우리 앱은 모든 주소가 /api 아래에 있어서 헬스체크도 /api/common/health 다
-          health_url="https://daelim.minq.live/$prefix/api/common/health"
-          summary "### Lightsail deployment" "" "- Image: \`$CONTAINER_IMAGE\`" "- Health: [$health_url]($health_url)"
-
-          if [[ "$DEPLOY_URL" != "https://daelim.minq.live/_cd/$REGISTRY_NAMESPACE" ]]; then
-            log "::error::DEV_DEPLOY_URL 이 https://daelim.minq.live/_cd/$REGISTRY_NAMESPACE 가 아니다: $DEPLOY_URL"
-            exit 1
-          fi
-          if [[ -z "$DEPLOY_TOKEN" ]]; then
-            log "::error::DEV_DEPLOY_TOKEN 이 비어 있다"
-            exit 1
-          fi
-
-          jq -n --arg image "$CONTAINER_IMAGE" --arg revision "$GITHUB_SHA" '{image:$image,revision:$revision}' > request.json
-          cp request.json deploy-logs/request.json
-          log "[$(date -u +%FT%TZ)] 배포 요청 → $DEPLOY_URL"
-          deploy_code=$(curl --silent --show-error --max-time 1800 \
-            --header "Authorization: Bearer $DEPLOY_TOKEN" \
-            --header 'Content-Type: application/json' \
-            --data-binary @request.json \
-            --output deployment-result.json --write-out '%{http_code}' \
-            "$DEPLOY_URL" 2>deploy-logs/deploy-curl.err)
-          deploy_exit=$?
-          cp deployment-result.json deploy-logs/deploy-response.json 2>/dev/null || true
-          log "[$(date -u +%FT%TZ)] 배포 응답: HTTP $deploy_code (curl exit $deploy_exit)"
-          log "$(body deployment-result.json)"
-          [[ -s deploy-logs/deploy-curl.err ]] && log "curl 오류: $(cat deploy-logs/deploy-curl.err)"
-          summary "" "#### 배포 요청" "- HTTP: \`$deploy_code\` (curl exit $deploy_exit)" "" '```json' "$(body deployment-result.json)" '```'
-
-          deploy_ok=false
-          if [[ $deploy_exit -eq 0 && "$deploy_code" == 2* ]] && jq -e '.status == "deployed" or .status == "unchanged"' deployment-result.json >/dev/null 2>&1; then
-            deploy_ok=true
-          fi
-
-          # 배포 성공 여부와 상관없이 헬스체크 결과도 남긴다 (실패 원인 파악용)
-          health_code=$(curl --silent --show-error --max-time 30 \
-            --output deploy-logs/health.json --write-out '%{http_code}' \
-            "$health_url" 2>deploy-logs/health-curl.err)
-          health_exit=$?
-          log "[$(date -u +%FT%TZ)] 헬스체크: HTTP $health_code (curl exit $health_exit)"
-          log "$(body deploy-logs/health.json)"
-          summary "" "#### 헬스체크" "- HTTP: \`$health_code\` (curl exit $health_exit)" "" '```json' "$(body deploy-logs/health.json)" '```'
-
-          health_ok=false
-          if [[ $health_exit -eq 0 && "$health_code" == 200 ]] && jq -e '.status == "ok" and .database == "up"' deploy-logs/health.json >/dev/null 2>&1; then
-            health_ok=true
-          fi
-
-          # 화면도 같은 주소(/team2/)에서 열리는지 확인한다
-          site_url="https://daelim.minq.live/$prefix/"
-          site_code=$(curl --silent --show-error --max-time 30 \
-            --output deploy-logs/site.html --write-out '%{http_code}' \
-            "$site_url" 2>deploy-logs/site-curl.err)
-          site_exit=$?
-          log "[$(date -u +%FT%TZ)] 화면 확인: HTTP $site_code (curl exit $site_exit)"
-          summary "" "#### 화면 확인" "- URL: $site_url" "- HTTP: \`$site_code\` (curl exit $site_exit)"
-
-          site_ok=false
-          if [[ $site_exit -eq 0 && "$site_code" == 200 ]] && grep -qi '<html' deploy-logs/site.html; then
-            site_ok=true
-          fi
-
-          if [[ "$deploy_ok" != true ]]; then
-            log "::error::배포 실패 (HTTP $deploy_code). 위 응답 본문과 deploy-logs 아티팩트를 확인하세요."
-            exit 1
-          fi
-          if [[ "$health_ok" != true ]]; then
-            log "::error::헬스체크 실패 (HTTP $health_code). $health_url 이 status=ok, database=up 을 돌려줘야 한다."
-            exit 1
-          fi
-          if [[ "$site_ok" != true ]]; then
-            log "::error::화면 확인 실패 (HTTP $site_code). $site_url 이 200과 HTML 을 돌려줘야 한다."
-            exit 1
-          fi
-          jq -r '"- Result: " + .status + "\n- Digest: `" + (.image // "") + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
-          log "배포 완료"
-      - name: Upload deploy logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dev-deploy-logs
-          path: deploy-logs/
-          if-no-files-found: ignore
-          retention-days: 14
+          set -euo pipefail
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f frontend_ref="$FRONTEND_REF" -f reason="$RUN_REASON (dev-registry 에서 넘김)"
+          printf '### main 배포로 넘김\n\nteam2 주소에는 main 만 올라간다. Actions → Deploy 실행을 확인하세요.\n\nFrontend: `%s`\n' "$FRONTEND_REF" >> "$GITHUB_STEP_SUMMARY"
