@@ -56,6 +56,11 @@ app:
   realtime:
     # 마지막 연결이 끊긴 뒤 이만큼 다시 붙지 않으면 오프라인으로 알린다 (새로고침 때 깜빡임 방지)
     offline-grace: PT5S
+  # 배포 워크플로가 이미지에 넣는 값. /api/common/version 과 X-App-Branch·X-App-Revision 헤더로 보인다
+  build:
+    branch: ${APP_BRANCH:local}
+    revision: ${APP_REVISION:local}
+    frontend-revision: ${APP_FRONTEND_REVISION:none}
   session:
     inactive-days: 30
     expiry-cron: "0 0 4 * * *"
