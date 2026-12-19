@@ -100,6 +100,8 @@ jobs:
     timeout-minutes: 30
     # team2 배포 주소(DEV_DEPLOY_URL)·토큰(DEV_DEPLOY_TOKEN)이 dev 환경에 들어 있다 (브랜치 제한 없음)
     environment: dev
+    outputs:
+      digest: ${{ steps.jib.outputs.digest }}
     env:
       REGISTRY_NAMESPACE: ${{ vars.DEV_REGISTRY_NAMESPACE || 'team2' }}
 
@@ -146,6 +148,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build and Push Image with Jib
+        id: jib
         env:
           REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
           REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
@@ -165,6 +168,7 @@ jobs:
           digest=$(tr -d '[:space:]' < build/jib-image.digest)
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::이미지 지문 형식이 아니다: $digest"; exit 1; }
           echo "DEPLOY_IMAGE=${IMAGE_NAME}@${digest}" >> "$GITHUB_ENV"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Show image location
         shell: bash
@@ -293,3 +297,46 @@ jobs:
           path: deploy-logs/
           if-no-files-found: ignore
           retention-days: 14
+
+  # team2 주소 배포가 성공하면, 같은 이미지 지문(digest)을 쿠버네티스 배포 파일에 적어 커밋한다.
+  # Argo CD 앱 classroom-team2 가 이 브랜치를 읽어 Pod 를 새 이미지로 자동 교체한다.
+  # 여기서는 커밋까지만 한다. Pod 가 실제로 바뀌었는지는 Argo CD 나 Lens 에서 확인한다.
+  update_k8s:
+    name: Update team2 image for Argo CD
+    needs: build_and_push
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # 배포 브랜치에 커밋하는 이 작업에만 쓰기 권한을 준다
+    permissions:
+      contents: write
+    env:
+      GITOPS_BRANCH: deploy/classroom-eks-team2
+      MANIFEST: deploy/classroom-eks/apps/team2/treeplan.yaml
+      DIGEST: ${{ needs.build_and_push.outputs.digest }}
+
+    steps:
+      - name: Check out the deploy branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GITOPS_BRANCH }}
+
+      - name: Write image digest and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::이미지 지문 형식이 아니다: $DIGEST"; exit 1; }
+          image="${IMAGE_NAME}@${DIGEST}"
+          sed -i -E "s|^([[:space:]]*image: )${IMAGE_NAME}[:@][^[:space:]]+|\1${image}|" "$MANIFEST"
+          # 이미지 줄을 못 찾았으면 조용히 넘어가지 않고 실패시킨다
+          [[ "$(grep -cE "^[[:space:]]*image: ${image}[[:space:]]*$" "$MANIFEST")" == 1 ]] || { echo "::error::$MANIFEST 의 이미지 줄을 바꾸지 못했다"; exit 1; }
+          if git diff --quiet -- "$MANIFEST"; then
+            echo "이미 같은 이미지라 커밋하지 않는다: $image" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -- "$MANIFEST"
+          git commit -m "deploy(team2): image from main ${GITHUB_SHA::7}"
+          # 이 브랜치에는 자체 이력이 있으므로 강제로 덮어쓰지 않는다
+          git push origin "HEAD:refs/heads/${GITOPS_BRANCH}"
+          printf '### team2 Kubernetes\n\n- Image: `%s`\n- Branch: `%s`\n' "$image" "$GITOPS_BRANCH" >> "$GITHUB_STEP_SUMMARY"
